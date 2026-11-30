@@ -592,7 +592,13 @@ def validate_api(
             "seeded-autonomous",
         )
 
-    tree = ast.parse(code)
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as exc:
+        return [
+            f"Generated code is not valid Python (line {exc.lineno}): "
+            f"{exc.msg}"
+        ]
     issues = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):

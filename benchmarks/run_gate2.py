@@ -15,6 +15,7 @@ Python; all inference and embeddings stay on the local model service.
 from __future__ import annotations
 
 import argparse
+import ast
 import signal
 import shutil
 import sys
@@ -88,7 +89,11 @@ from grass_agent.results import (  # noqa: E402
     save_trace_artifact,
 )
 from grass_agent.semantic import build_semantic_spec, load_expectations  # noqa: E402
-from llm_provider import DEFAULT_NUM_PREDICT, build_provider  # noqa: E402
+from llm_provider import (  # noqa: E402
+    DEFAULT_NUM_PREDICT,
+    DEFAULT_REMOTE_MAX_TOKENS,
+    build_provider,
+)
 from rag_retriever import GrassToolsRetriever  # noqa: E402
 
 TIER_FILES = (
@@ -430,6 +435,14 @@ def static_guard(
     execution entirely (FR-002).
     """
     issues: list[str] = []
+    if not (code or "").strip():
+        return ["empty script: the model returned no executable code"]
+    try:
+        if not ast.parse(code).body:
+            return ["empty script: the model returned no executable code"]
+    except SyntaxError:
+        # validate_syntax below reports the canonical syntax diagnostic.
+        pass
     try:
         validate_syntax(code)
     except ValueError as exc:
@@ -1200,6 +1213,9 @@ def execute_suite(
         timeout_s=config.timeout_s,
         semantic_probe_grace_s=config.semantic_probe_grace_s,
     )
+    # Enforce the fixture guard before hashing. This also stops modules such as
+    # r.reclass from writing sidecar metadata into PERMANENT subdirectories.
+    executor.apply_permanent_guard(dataset_project)
     permanent_before = executor.permanent_hash(dataset_project)
     tmp_before = {p.name for p in Path(dataset_project).glob("tmp_*")}
 
@@ -1260,8 +1276,13 @@ def execute_suite(
     gen_config.base_url = config.base_url
     gen_config.api_key_env = config.api_key_env
     gen_config.provider_timeout_s = config.provider_timeout_s
+    generation_cap = (
+        DEFAULT_REMOTE_MAX_TOKENS
+        if config.provider == "openai-compat"
+        else DEFAULT_NUM_PREDICT
+    )
     provider = build_provider(
-        gen_config, default_options={"num_predict": DEFAULT_NUM_PREDICT}
+        gen_config, default_options={"num_predict": generation_cap}
     )
     retriever = GrassToolsRetriever(gen_config.rag_db_path)
     generator = GrassCodeGenerator(gen_config, provider, retriever)

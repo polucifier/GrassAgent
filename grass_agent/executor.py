@@ -173,18 +173,28 @@ class Executor:
 
     @staticmethod
     def apply_permanent_guard(dataset_project: Path) -> bool:
-        """Drop the write bit on PERMANENT. Idempotent.
+        """Drop write bits on the whole PERMANENT tree. Idempotent.
 
-        This guard is a permanent property of the provisioned fixture, applied
-        once at provisioning time -- nothing reverts it. See
-        benchmarks/fixtures/README.md.
+        The root directory alone is insufficient: GRASS may create metadata
+        (for example ``cell_misc/<map>/reclassed_to`` when ``r.reclass`` reads
+        a source map from PERMANENT) inside writable subdirectories. Removing
+        the write bit recursively keeps the tree byte-for-byte immutable while
+        leaving every read path intact. See ``benchmarks/fixtures/README.md``.
         """
         permanent = dataset_project / "PERMANENT"
         if not permanent.is_dir():
             return False
-        mode = permanent.stat().st_mode
-        if mode & 0o222:
-            permanent.chmod(mode & ~0o222)
+        for path in [permanent, *permanent.rglob("*")]:
+            if path.is_symlink():
+                continue
+            try:
+                mode = path.stat().st_mode
+                if mode & 0o222:
+                    path.chmod(mode & ~0o222)
+            except OSError:
+                # A concurrent reader or an unusual filesystem should not make
+                # the guard itself a hard failure; the hash check still runs.
+                continue
         return True
 
     def verify_permanent(self, before: str) -> bool:

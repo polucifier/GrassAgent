@@ -66,6 +66,15 @@ class _Retriever:
         return self.docs.get(name)
 
 
+def test_static_guard_rejects_empty_code():
+    from benchmarks import run_gate2
+
+    for code in ("", "   \n", "# only a comment\n"):
+        assert run_gate2.static_guard(code, _Retriever()) == [
+            "empty script: the model returned no executable code"
+        ]
+
+
 VIEWSHED_OK = (
     'tools.r_viewshed(input="elevation", output="out", '
     'coordinates="0,0", flags="b")'

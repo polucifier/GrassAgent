@@ -617,13 +617,24 @@ class GrassToolsRetriever:
         if len(row) < 6:
             raise ValueError(f"expected at least 6 tool columns, got {len(row)}")
         name, category, description, signature, example, params_json = row[:6]
+        params = json.loads(params_json or "{}")
+        # A parameter with a concrete default is optional by definition. Some
+        # generated GRASS wrappers (e.g. g.region/v.to.db ``format``) carry
+        # required=True despite a non-None default; treating them as mandatory
+        # produces false static rejections and misleading manual cards.
+        for info in params.values():
+            if not isinstance(info, dict) or not info.get("required"):
+                continue
+            default = info.get("default")
+            if default not in (None, "", "None", "none"):
+                info["required"] = False
         doc = ToolDoc(
             name=name,
             category=category,
             description=description,
             signature=signature,
             example=example,
-            params=json.loads(params_json or "{}"),
+            params=params,
             similarity=0.0,
         )
         if len(row) >= 13:

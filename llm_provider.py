@@ -19,6 +19,11 @@ from config import GenerationConfig
 # execution timeout does not help: the model never reaches execution.
 DEFAULT_NUM_PREDICT = 1024
 
+# Remote reasoning models spend part of the completion budget on hidden
+# reasoning tokens. 1024 is enough for a local coder model's final script but
+# routinely truncates a remote reasoning model before it emits any code.
+DEFAULT_REMOTE_MAX_TOKENS = 4096
+
 
 @dataclass
 class ToolCallRequest:

@@ -149,6 +149,24 @@ def test_permanent_guard_is_required(executor, dataset_project, permanent_writab
     assert not os.access(dataset_project / "PERMANENT", os.W_OK)
 
 
+def test_permanent_guard_is_recursive(tmp_path):
+    permanent = tmp_path / "PERMANENT"
+    nested = permanent / "cell_misc" / "landuse"
+    nested.mkdir(parents=True)
+    target = nested / "reclassed_to"
+    target.write_text("x", encoding="utf-8")
+    target.chmod(0o644)
+
+    assert Executor.apply_permanent_guard(tmp_path)
+    assert not os.access(permanent, os.W_OK)
+    assert not os.access(nested, os.W_OK)
+    assert not os.access(target, os.W_OK)
+    # Restore enough permissions for pytest's temporary-directory cleanup.
+    nested.chmod(0o755)
+    permanent.chmod(0o755)
+    target.chmod(0o644)
+
+
 def test_temp_mapsets_are_swept_after_a_hang(executor, tmp_path, dataset_project):
     """SC-004: a killed attempt must leave no tmp_<uuid> behind."""
     before = {p.name for p in dataset_project.glob("tmp_*")}

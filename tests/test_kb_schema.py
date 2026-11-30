@@ -136,6 +136,48 @@ def test_old_six_column_db_remains_readable(tmp_path):
     retriever.close()
 
 
+def test_required_parameter_with_default_is_treated_as_optional(tmp_path):
+    path = tmp_path / "kb.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE tools ("
+        "rowid INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL,"
+        "category TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',"
+        "signature TEXT NOT NULL DEFAULT '', example TEXT NOT NULL DEFAULT '',"
+        "params_json TEXT NOT NULL DEFAULT '{}')"
+    )
+    conn.execute(
+        "INSERT INTO tools (name, category, description, signature, example, params_json) "
+        "VALUES ('g.region', 'g', 'Region', 'sig', 'ex', ?)",
+        (
+            json.dumps(
+                {
+                    "format": {
+                        "type": "str",
+                        "required": True,
+                        "default": "plain",
+                    },
+                    "raster": {
+                        "type": "str",
+                        "required": False,
+                        "default": "None",
+                    },
+                }
+            ),
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    from rag_retriever import GrassToolsRetriever
+
+    retriever = GrassToolsRetriever(str(path))
+    doc = retriever.get_manual("g.region")
+    assert doc is not None
+    assert doc.params["format"]["required"] is False
+    retriever.close()
+
+
 def test_extended_db_returns_manual_fields(tmp_path):
     path = tmp_path / "kb.db"
     conn = kb_schema.open_database(str(path))
