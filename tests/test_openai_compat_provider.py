@@ -157,3 +157,30 @@ def test_missing_key_fails_before_network(monkeypatch):
     monkeypatch.delenv("TEST_OPENAI_KEY", raising=False)
     with pytest.raises(RuntimeError):
         provider.chat([{"role": "user", "content": "hello"}])
+
+
+def test_opencode_session_header_is_sent(monkeypatch):
+    provider = _provider()
+    monkeypatch.setenv("TEST_OPENAI_KEY", "test-key")
+    captured = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(_response(content="ok")).encode()
+
+    class Opener:
+        def open(self, request, timeout=None):
+            captured["request"] = request
+            return Response()
+
+    provider._opener = Opener()
+    assert provider.chat([{"role": "user", "content": "hello"}]) == "ok"
+    request = captured["request"]
+    assert request.get_header("X-opencode-session") == provider.session_id
+    assert request.get_header("User-agent") == "grass-agent/1.0"

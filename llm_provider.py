@@ -4,6 +4,7 @@ import re
 import socket
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -318,6 +319,11 @@ class OpenAICompatProvider:
         self.base_url = (getattr(config, "base_url", None) or "").strip().rstrip("/")
         self.api_key_env = getattr(config, "api_key_env", "OPENCODE_API_KEY")
         self.timeout = float(getattr(config, "provider_timeout_s", 120))
+        # OpenCode Go routes requests by session and asks for a stable value
+        # per conversation. One provider instance is one harness run.
+        self.session_id = os.environ.get(
+            "GRASS_PROVIDER_SESSION", f"grass-agent-{uuid.uuid4().hex}"
+        )
         self.default_options = default_options
         self.last_stats: dict[str, int] = {
             "prompt_tokens": 0,
@@ -388,6 +394,7 @@ class OpenAICompatProvider:
             "Content-Type": "application/json",
             "Accept": "application/json",
             "User-Agent": "grass-agent/1.0",
+            "x-opencode-session": self.session_id,
             "Authorization": f"Bearer {self._api_key()}",
         }
         request = urllib.request.Request(
