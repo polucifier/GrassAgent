@@ -1,0 +1,226 @@
+{
+  "attempts": [
+    {
+      "assertion_results": [
+        {
+          "check": "non_null_count",
+          "detail": "n=2019304 (minimum 1)",
+          "expected": 1,
+          "observed": 2019304,
+          "output": "pilot_steep_slope",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_steep_slope",
+          "tolerance": null
+        },
+        {
+          "check": "value_range",
+          "detail": "observed [0.0, 38.6893920898438], expected [0, 90]",
+          "expected": [
+            0,
+            90
+          ],
+          "observed": "0.0\u201338.6893920898438",
+          "output": "pilot_steep_slope",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_steep_slope",
+          "tolerance": null
+        },
+        {
+          "check": "mean",
+          "detail": "within 1.00% relative tolerance",
+          "expected": 3.86452240667335,
+          "observed": 3.86452240667335,
+          "output": "pilot_steep_slope",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_steep_slope",
+          "tolerance": 0.01
+        },
+        {
+          "check": "feature_count",
+          "detail": "feature_count=2 (minimum 1)",
+          "expected": 1,
+          "observed": 2,
+          "output": "pilot_steep",
+          "passed": true,
+          "query": "v.info -t map=pilot_steep",
+          "tolerance": null
+        },
+        {
+          "check": "geometry_type",
+          "detail": "geometry=area, expected area",
+          "expected": "area",
+          "observed": "area",
+          "output": "pilot_steep",
+          "passed": true,
+          "query": "v.info -t map=pilot_steep",
+          "tolerance": null
+        },
+        {
+          "check": "required_columns",
+          "detail": "all required columns present",
+          "expected": [
+            "cat"
+          ],
+          "observed": [
+            "cat",
+            "value",
+            "label"
+          ],
+          "output": "pilot_steep",
+          "passed": true,
+          "query": "v.info -c map=pilot_steep",
+          "tolerance": null
+        }
+      ],
+      "ast_sha256": "0680fe62fd9e21a5a9bd9392a981818cc9123c3932a04aa5cf38adfe127b4568",
+      "autonomous_fallback": false,
+      "budget_tier": "initial",
+      "code_sha256": "20dd9dbf1acd3c2ec1cf8d3ac1221810be41edb56a550b98c312cffd17fc808b",
+      "completion_tokens": 86,
+      "duplicate": false,
+      "duplicate_tool_calls": 0,
+      "error_excerpt": null,
+      "exit_code": 0,
+      "failing_tool": null,
+      "failure_mode": null,
+      "inspected_maps": [],
+      "latency_s": 33.76799168018624,
+      "log_path": "attempt_1.log",
+      "manual_card_tokens": 2384,
+      "manual_context_tokens": 3686,
+      "manual_omissions": [
+        "r.slope.aspect: DESCRIPTION",
+        "r.mapcalc: DESCRIPTION",
+        "r.reclass: DESCRIPTION",
+        "r.to.vect: DESCRIPTION"
+      ],
+      "new_maps": {
+        "raster": [
+          "pilot_steep_slope",
+          "steep_areas"
+        ],
+        "vector": [
+          "pilot_steep"
+        ]
+      },
+      "num_ctx": 8192,
+      "ordinal": 1,
+      "outcome": "executed_ok",
+      "pipeline": "autonomous",
+      "pivot_used": false,
+      "plan_fallback": false,
+      "plan_repair_count": 0,
+      "plan_revision": 0,
+      "planned_tools": [],
+      "planner_completion_tokens": 0,
+      "planner_invocations": 0,
+      "planner_prompt_tokens": 0,
+      "prompt_tokens": 3930,
+      "react_completion_tokens": 101,
+      "react_prompt_tokens": 1527,
+      "react_turns": 2,
+      "replan_count": 0,
+      "script_path": "attempt_1.py",
+      "semantic_evaluated": true,
+      "semantic_passed": true,
+      "shortlist_shortfall": false,
+      "signal_name": null,
+      "stage": "success",
+      "static_issues": [],
+      "static_passed": true,
+      "stderr_path": "attempt_1.stderr",
+      "stdout_path": "attempt_1.stdout",
+      "timed_out": false,
+      "tool_call_count": 5,
+      "tool_calls": [
+        {
+          "args": {
+            "map_name": "elevation"
+          },
+          "status": "ok",
+          "tokens": 107,
+          "tool": "describe_raster",
+          "turn": 1
+        },
+        {
+          "args": {
+            "module_name": "r_slope_aspect"
+          },
+          "status": "ok",
+          "tokens": 1204,
+          "tool": "get_manual_card",
+          "turn": 1
+        },
+        {
+          "args": {
+            "module_name": "r_mapcalc"
+          },
+          "status": "ok",
+          "tokens": 353,
+          "tool": "get_manual_card",
+          "turn": 1
+        },
+        {
+          "args": {
+            "module_name": "r_reclass"
+          },
+          "status": "ok",
+          "tokens": 312,
+          "tool": "get_manual_card",
+          "turn": 1
+        },
+        {
+          "args": {
+            "module_name": "r.to_vect"
+          },
+          "status": "ok",
+          "tokens": 515,
+          "tool": "get_manual_card",
+          "turn": 1
+        }
+      ],
+      "tool_swaps": []
+    }
+  ],
+  "auxiliary_inputs": [],
+  "budget_ledger": {
+    "runtime_limit": 2,
+    "runtime_remaining": 2,
+    "runtime_used": 0,
+    "static_limit": 2,
+    "static_remaining": 2,
+    "static_used": 0
+  },
+  "category": "multi_step",
+  "completed_at": "2026-11-30T18:07:37+00:00",
+  "failure_mode_transitions": [
+    null
+  ],
+  "final_script": "final.py",
+  "harness_version": "gate3",
+  "no_op_count": 0,
+  "pass_at_1": true,
+  "pass_at_executed": true,
+  "pass_at_healed": true,
+  "pass_at_semantic": true,
+  "prompt": "Calculate slope from the elevation raster, reclassify slopes greater than 15 degrees into steep areas, and convert the steep areas to vector polygons. Write the slope to the raster map pilot_steep_slope and the steep polygons to the vector map pilot_steep. Do not change the computational region.",
+  "resume_key": {
+    "attempt1_source": "fresh",
+    "harness": "gate3",
+    "manual_context_tokens": 3686,
+    "max_retries": 2,
+    "max_runtime_retries": 2,
+    "max_static_retries": 2,
+    "max_tool_calls": 6,
+    "model": "qwen2.5-coder:32b",
+    "num_ctx": 8192,
+    "pipeline": "autonomous",
+    "timeout": 120
+  },
+  "schema_version": 1,
+  "semantic_declared": true,
+  "semantic_evaluated": true,
+  "status": "complete",
+  "tc_id": "pilot_tc_32",
+  "tier": 2
+}

@@ -1,0 +1,159 @@
+{
+  "attempts": [
+    {
+      "assertion_results": [
+        {
+          "check": "non_null_count",
+          "detail": "n=810 (minimum 1)",
+          "expected": 1,
+          "observed": 810,
+          "output": "pilot_viewshed",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_viewshed",
+          "tolerance": null
+        },
+        {
+          "check": "value_range",
+          "detail": "observed [0.0, 1.0], expected [0, 1]",
+          "expected": [
+            0,
+            1
+          ],
+          "observed": "0.0\u20131.0",
+          "output": "pilot_viewshed",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_viewshed",
+          "tolerance": null
+        },
+        {
+          "check": "mean",
+          "detail": "within 5.00% relative tolerance",
+          "expected": 0.0271604938271605,
+          "observed": 0.0271604938271605,
+          "output": "pilot_viewshed",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_viewshed",
+          "tolerance": 0.05
+        }
+      ],
+      "ast_sha256": "5c4b000afe0b18d0464539ca357e367eb6b4ef70051921884f1dc86400dc0784",
+      "autonomous_fallback": false,
+      "budget_tier": "initial",
+      "code_sha256": "6e288863a8e5c1fb7c267cb9f1013ec2b6b0a52e0aa018fcaa37014f75e7f8c0",
+      "completion_tokens": 56,
+      "duplicate": false,
+      "duplicate_tool_calls": 0,
+      "error_excerpt": null,
+      "exit_code": 0,
+      "failing_tool": null,
+      "failure_mode": null,
+      "inspected_maps": [
+        "elevation"
+      ],
+      "latency_s": 6.40902414591983,
+      "log_path": "attempt_1.log",
+      "manual_card_tokens": 618,
+      "manual_context_tokens": 3686,
+      "manual_omissions": [
+        "r.viewshed: DESCRIPTION"
+      ],
+      "new_maps": {
+        "raster": [
+          "pilot_viewshed"
+        ],
+        "vector": []
+      },
+      "num_ctx": 8192,
+      "ordinal": 1,
+      "outcome": "executed_ok",
+      "pipeline": "autonomous",
+      "pivot_used": false,
+      "plan_fallback": false,
+      "plan_repair_count": 0,
+      "plan_revision": 0,
+      "planned_tools": [],
+      "planner_completion_tokens": 0,
+      "planner_invocations": 0,
+      "planner_prompt_tokens": 0,
+      "prompt_tokens": 2290,
+      "react_completion_tokens": 40,
+      "react_prompt_tokens": 1525,
+      "react_turns": 2,
+      "replan_count": 0,
+      "script_path": "attempt_1.py",
+      "semantic_evaluated": true,
+      "semantic_passed": true,
+      "shortlist_shortfall": false,
+      "signal_name": null,
+      "stage": "success",
+      "static_issues": [],
+      "static_passed": true,
+      "stderr_path": "attempt_1.stderr",
+      "stdout_path": "attempt_1.stdout",
+      "timed_out": false,
+      "tool_call_count": 2,
+      "tool_calls": [
+        {
+          "args": {
+            "map_name": "elevation"
+          },
+          "status": "ok",
+          "tokens": 107,
+          "tool": "describe_raster",
+          "turn": 1
+        },
+        {
+          "args": {
+            "module_name": "r.viewshed"
+          },
+          "status": "ok",
+          "tokens": 618,
+          "tool": "get_manual_card",
+          "turn": 1
+        }
+      ],
+      "tool_swaps": []
+    }
+  ],
+  "auxiliary_inputs": [],
+  "budget_ledger": {
+    "runtime_limit": 2,
+    "runtime_remaining": 2,
+    "runtime_used": 0,
+    "static_limit": 2,
+    "static_remaining": 2,
+    "static_used": 0
+  },
+  "category": "edge_case",
+  "completed_at": "2026-11-30T17:59:09+00:00",
+  "failure_mode_transitions": [
+    null
+  ],
+  "final_script": "final.py",
+  "harness_version": "gate3",
+  "no_op_count": 0,
+  "pass_at_1": true,
+  "pass_at_executed": true,
+  "pass_at_healed": true,
+  "pass_at_semantic": true,
+  "prompt": "Calculate binary viewshed visibility (1 for visible, 0 for not visible) from the elevation raster starting at viewpoint coordinate 635000,216500. Write the result to the raster map pilot_viewshed. Do not change the computational region.",
+  "resume_key": {
+    "attempt1_source": "fresh",
+    "harness": "gate3",
+    "manual_context_tokens": 3686,
+    "max_retries": 2,
+    "max_runtime_retries": 2,
+    "max_static_retries": 2,
+    "max_tool_calls": 6,
+    "model": "qwen2.5-coder:32b",
+    "num_ctx": 8192,
+    "pipeline": "autonomous",
+    "timeout": 120
+  },
+  "schema_version": 1,
+  "semantic_declared": true,
+  "semantic_evaluated": true,
+  "status": "complete",
+  "tc_id": "pilot_tc_08",
+  "tier": 1
+}

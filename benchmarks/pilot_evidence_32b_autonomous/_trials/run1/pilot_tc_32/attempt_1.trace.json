@@ -1,0 +1,18 @@
+{
+  "autonomous_fallback": false,
+  "duplicate_tool_calls": 0,
+  "fallback_reason": "",
+  "inspected_maps": [],
+  "manual_omissions": [],
+  "manual_tokens": 0,
+  "max_tool_calls": 6,
+  "pipeline": "autonomous",
+  "react_completion_tokens": 0,
+  "react_prompt_tokens": 0,
+  "react_turns": 1,
+  "retrieved_tools": [],
+  "synthesis_completion_tokens": 168,
+  "synthesis_prompt_tokens": 1527,
+  "tool_call_count": 0,
+  "tool_calls": []
+}
