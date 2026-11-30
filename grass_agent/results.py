@@ -117,6 +117,16 @@ class Attempt:
     planner_prompt_tokens: int = 0
     planner_completion_tokens: int = 0
 
+    # ---- Feature 005 additive fields (all defaulted; old records load clean)
+    react_turns: int = 0
+    tool_calls: list[dict] = field(default_factory=list)
+    tool_call_count: int = 0
+    duplicate_tool_calls: int = 0
+    inspected_maps: list[str] = field(default_factory=list)
+    autonomous_fallback: bool = False
+    react_prompt_tokens: int = 0
+    react_completion_tokens: int = 0
+
     @property
     def succeeded(self) -> bool:
         return self.outcome == OUTCOME_EXECUTED_OK
@@ -169,6 +179,9 @@ class ResumeKey:
     num_ctx: int = 8192
     manual_context_tokens: int | None = None
 
+    # ---- Feature 005 addition (ignored outside autonomous)
+    max_tool_calls: int = 6
+
     @property
     def effective_manual_budget(self) -> int:
         if self.manual_context_tokens is not None:
@@ -198,6 +211,10 @@ class ResumeKey:
             and self.pipeline == other.pipeline
             and self.num_ctx == other.num_ctx
             and self.effective_manual_budget == other.effective_manual_budget
+            and (
+                self.pipeline != "autonomous"
+                or self.max_tool_calls == other.max_tool_calls
+            )
         )
 
 
@@ -515,10 +532,15 @@ def _check_pipeline_invariants(result: CaseResult) -> None:
     if run_pipeline == "legacy" and all(a.pipeline == "legacy" for a in attempts):
         return
 
-    if run_pipeline not in ("legacy", "manual-kb", "planned"):
+    if run_pipeline not in ("legacy", "manual-kb", "planned", "autonomous"):
         raise ResultValidationError(
             f"P7: invalid pipeline {run_pipeline!r} on the run"
         )
+    max_tool_calls = (
+        result.resume_key.max_tool_calls
+        if result.resume_key is not None
+        else 6
+    )
     run_num_ctx = (
         result.resume_key.num_ctx
         if result.resume_key is not None
@@ -577,7 +599,11 @@ def _check_pipeline_invariants(result: CaseResult) -> None:
                 f"P11: attempt {attempt.ordinal} has "
                 f"{attempt.planner_invocations} planner invocations (max 3)"
             )
-        if attempt.planned_tools and run_pipeline in ("legacy", "manual-kb"):
+        if attempt.planned_tools and run_pipeline in (
+            "legacy",
+            "manual-kb",
+            "autonomous",
+        ):
             raise ResultValidationError(
                 f"P11: attempt {attempt.ordinal} records planned tools in "
                 f"{run_pipeline} mode"
@@ -589,6 +615,83 @@ def _check_pipeline_invariants(result: CaseResult) -> None:
                 f"P11: attempt {attempt.ordinal} planner invocation count is "
                 "inconsistent with its repair counters"
             )
+
+        if run_pipeline == "autonomous":
+            # P12: autonomous bounds. Every recorded request, including a
+            # rejected duplicate, consumes the ceiling exactly once.
+            if (
+                attempt.planner_invocations
+                or attempt.plan_repair_count
+                or attempt.replan_count
+            ):
+                raise ResultValidationError(
+                    f"P11: attempt {attempt.ordinal} records planner state in "
+                    "autonomous mode"
+                )
+            if attempt.tool_call_count != len(attempt.tool_calls):
+                raise ResultValidationError(
+                    f"P12: attempt {attempt.ordinal} tool_call_count "
+                    f"{attempt.tool_call_count} != len(tool_calls) "
+                    f"{len(attempt.tool_calls)}"
+                )
+            if not 0 <= attempt.tool_call_count <= max_tool_calls:
+                raise ResultValidationError(
+                    f"P12: attempt {attempt.ordinal} tool_call_count "
+                    f"{attempt.tool_call_count} is outside 0..{max_tool_calls}"
+                )
+            duplicate_count = sum(
+                1
+                for call in attempt.tool_calls
+                if isinstance(call, dict) and call.get("status") == "duplicate"
+            )
+            if attempt.duplicate_tool_calls != duplicate_count:
+                raise ResultValidationError(
+                    f"P12: attempt {attempt.ordinal} duplicate_tool_calls "
+                    f"{attempt.duplicate_tool_calls} != recorded duplicates "
+                    f"{duplicate_count}"
+                )
+            if not 0 <= attempt.react_turns <= max_tool_calls + 2:
+                raise ResultValidationError(
+                    f"P12: attempt {attempt.ordinal} react_turns "
+                    f"{attempt.react_turns} is outside 0..{max_tool_calls + 2}"
+                )
+            if attempt.ordinal > 1 and attempt.react_turns != 0:
+                raise ResultValidationError(
+                    f"P12: repair attempt {attempt.ordinal} must not re-enter "
+                    "the ReAct loop"
+                )
+        else:
+            # P11: cross-mode isolation for legacy/manual-kb/planned.
+            if attempt.react_turns:
+                raise ResultValidationError(
+                    f"P11: attempt {attempt.ordinal} records react_turns in "
+                    f"{run_pipeline} mode"
+                )
+            if attempt.tool_call_count or attempt.tool_calls:
+                raise ResultValidationError(
+                    f"P11: attempt {attempt.ordinal} records ReAct tool calls "
+                    f"in {run_pipeline} mode"
+                )
+            if attempt.duplicate_tool_calls:
+                raise ResultValidationError(
+                    f"P11: attempt {attempt.ordinal} records duplicate tool "
+                    f"calls in {run_pipeline} mode"
+                )
+            if attempt.autonomous_fallback:
+                raise ResultValidationError(
+                    f"P11: attempt {attempt.ordinal} records an autonomous "
+                    f"fallback in {run_pipeline} mode"
+                )
+            if attempt.inspected_maps:
+                raise ResultValidationError(
+                    f"P11: attempt {attempt.ordinal} records inspected maps in "
+                    f"{run_pipeline} mode"
+                )
+            if attempt.react_prompt_tokens or attempt.react_completion_tokens:
+                raise ResultValidationError(
+                    f"P11: attempt {attempt.ordinal} records ReAct token usage "
+                    f"in {run_pipeline} mode"
+                )
 
 
 def check_invariants(
@@ -895,6 +998,11 @@ def manuals_artifact_path(output_root: Path, tc_id: str, ordinal: int) -> Path:
     return case_dir(output_root, tc_id) / f"attempt_{ordinal}.manuals.json"
 
 
+def trace_artifact_path(output_root: Path, tc_id: str, ordinal: int) -> Path:
+    """Path of the Feature 005 autonomous ReAct trace companion artifact."""
+    return case_dir(output_root, tc_id) / f"attempt_{ordinal}.trace.json"
+
+
 def save_plan_artifact(
     output_root: Path, tc_id: str, ordinal: int, payload: dict
 ) -> Path:
@@ -909,6 +1017,15 @@ def save_manuals_artifact(
 ) -> Path:
     """Persist ``attempt_N.manuals.json`` card/token evidence."""
     path = manuals_artifact_path(output_root, tc_id, ordinal)
+    write_atomic(path, payload)
+    return path
+
+
+def save_trace_artifact(
+    output_root: Path, tc_id: str, ordinal: int, payload: dict
+) -> Path:
+    """Persist ``attempt_N.trace.json`` atomically (data-model §4)."""
+    path = trace_artifact_path(output_root, tc_id, ordinal)
     write_atomic(path, payload)
     return path
 

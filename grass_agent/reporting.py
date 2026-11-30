@@ -147,6 +147,13 @@ class RunSummary:
     replans: int = 0
     shortlist_shortfalls: int = 0
     tool_swaps: int = 0
+    # ---- Feature 005 autonomous aggregates
+    max_tool_calls: int = 6
+    react_turns_total: int = 0
+    tool_calls_total: int = 0
+    duplicate_tool_calls: int = 0
+    layer_inspections: int = 0
+    autonomous_fallbacks: int = 0
     pipeline_ablation: list[dict] = field(default_factory=list)
 
     # -------------------------------------------------------------- derived
@@ -265,6 +272,12 @@ def aggregate(
     replans: int = 0,
     shortlist_shortfalls: int = 0,
     tool_swaps: int = 0,
+    max_tool_calls: int = 6,
+    react_turns_total: int = 0,
+    tool_calls_total: int = 0,
+    duplicate_tool_calls: int = 0,
+    layer_inspections: int = 0,
+    autonomous_fallbacks: int = 0,
     pipeline_ablation: list[dict] | None = None,
 ) -> RunSummary:
     """Fold per-case results into a RunSummary.
@@ -315,6 +328,12 @@ def aggregate(
         replans=replans,
         shortlist_shortfalls=shortlist_shortfalls,
         tool_swaps=tool_swaps,
+        max_tool_calls=max_tool_calls,
+        react_turns_total=react_turns_total,
+        tool_calls_total=tool_calls_total,
+        duplicate_tool_calls=duplicate_tool_calls,
+        layer_inspections=layer_inspections,
+        autonomous_fallbacks=autonomous_fallbacks,
         pipeline_ablation=list(pipeline_ablation or []),
     )
 
@@ -387,6 +406,18 @@ def aggregate(
             if attempt.shortlist_shortfall:
                 summary.shortlist_shortfalls += 1
             summary.tool_swaps += len(attempt.tool_swaps or [])
+            # ---- Feature 005 autonomous telemetry
+            summary.react_turns_total += int(attempt.react_turns or 0)
+            summary.tool_calls_total += int(attempt.tool_call_count or 0)
+            summary.duplicate_tool_calls += int(attempt.duplicate_tool_calls or 0)
+            summary.layer_inspections += sum(
+                1
+                for call in attempt.tool_calls or []
+                if isinstance(call, dict)
+                and call.get("tool") in ("describe_vector", "describe_raster")
+            )
+            if attempt.autonomous_fallback:
+                summary.autonomous_fallbacks += 1
             for entry in attempt.assertion_results or []:
                 if isinstance(entry, dict):
                     passed = bool(entry.get("passed", False))
@@ -724,6 +755,11 @@ def render_gate3_markdown(summary: RunSummary, results: list[CaseResult]) -> str
     add(f"| Plan fallbacks | {summary.plan_fallbacks} |")
     add(f"| Replans | {summary.replans} |")
     add(f"| Shortlist shortfalls | {summary.shortlist_shortfalls} |")
+    add(f"| ReAct turns | {summary.react_turns_total} |")
+    add(f"| Tool calls | {summary.tool_calls_total} |")
+    add(f"| Duplicate tool calls | {summary.duplicate_tool_calls} |")
+    add(f"| Layer inspections | {summary.layer_inspections} |")
+    add(f"| Autonomous fallbacks | {summary.autonomous_fallbacks} |")
     add(f"| Tool swaps | {summary.tool_swaps} |")
     add("")
 
@@ -896,9 +932,10 @@ def render_pipeline_ablation(rows) -> str:
     lines = ["## Pipeline ablation", ""]
     lines.append(
         "| Pipeline | Cases | Pass@Executed | Pass@Semantic | Plan repairs "
-        "| Plan fallbacks | Replans | Shortfalls | Tool swaps | P95 latency |"
+        "| Plan fallbacks | Replans | Shortfalls | Tool calls "
+        "| Layer inspections | Auto fallbacks | Tool swaps | P95 latency |"
     )
-    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for row in rows or []:
         pipeline = _row_value(row, "pipeline", "legacy")
         cases = int(_row_value(row, "cases_completed", 0) or 0)
@@ -927,6 +964,9 @@ def render_pipeline_ablation(rows) -> str:
             f"| {_row_value(row, 'plan_fallbacks', 0) or 0} "
             f"| {_row_value(row, 'replans', 0) or 0} "
             f"| {_row_value(row, 'shortlist_shortfalls', 0) or 0} "
+            f"| {_row_value(row, 'tool_calls_total', 0) or 0} "
+            f"| {_row_value(row, 'layer_inspections', 0) or 0} "
+            f"| {_row_value(row, 'autonomous_fallbacks', 0) or 0} "
             f"| {_row_value(row, 'tool_swaps', 0) or 0} "
             f"| {p95_text} |"
         )
@@ -961,6 +1001,9 @@ def ablation_row(summary: "RunSummary", **overrides) -> dict:
         "plan_fallbacks": summary.plan_fallbacks,
         "replans": summary.replans,
         "shortlist_shortfalls": summary.shortlist_shortfalls,
+        "tool_calls_total": summary.tool_calls_total,
+        "layer_inspections": summary.layer_inspections,
+        "autonomous_fallbacks": summary.autonomous_fallbacks,
         "tool_swaps": summary.tool_swaps,
         "p95_latency": summary.p95_latency,
     }

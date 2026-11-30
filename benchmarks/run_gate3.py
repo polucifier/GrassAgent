@@ -264,6 +264,20 @@ def _summary_for_directory(directory: Path, config: ExecutionConfig, key: Resume
         replans=meta.get("replans", 0),
         shortlist_shortfalls=meta.get("shortlist_shortfalls", 0),
         tool_swaps=meta.get("tool_swaps", 0),
+        max_tool_calls=meta.get("max_tool_calls", config.max_tool_calls),
+        react_turns_total=(
+            0 if results else meta.get("react_turns_total", 0)
+        ),
+        tool_calls_total=(0 if results else meta.get("tool_calls_total", 0)),
+        duplicate_tool_calls=(
+            0 if results else meta.get("duplicate_tool_calls", 0)
+        ),
+        layer_inspections=(
+            0 if results else meta.get("layer_inspections", 0)
+        ),
+        autonomous_fallbacks=(
+            0 if results else meta.get("autonomous_fallbacks", 0)
+        ),
         pipeline_ablation=meta.get("pipeline_ablation", []),
     )
     return summary, meta
@@ -398,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
         pipeline=config.pipeline,
         num_ctx=config.num_ctx,
         manual_context_tokens=config.resolve_manual_budget(),
+        max_tool_calls=config.max_tool_calls,
     )
 
     # `--validate-pilot` wins over every execution flag.

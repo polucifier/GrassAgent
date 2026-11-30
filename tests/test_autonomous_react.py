@@ -475,3 +475,207 @@ def test_no_progress_stall_falls_back_cleanly_to_manual_kb():
     assert result.prompt_tokens == 11
     assert result.react_prompt_tokens == 6
     assert pipeline.last_system_prompt is not None
+
+
+# --------------------------------------------------------------------------
+# T021 — US2 guardrails
+# --------------------------------------------------------------------------
+
+
+def test_multi_call_responses_are_truncated_to_the_remaining_ceiling():
+    requested = [
+        ToolCallRequest("search_modules", {"query": f"query-{index}"})
+        for index in range(4)
+    ]
+    provider = PipelineProvider(
+        tool_responses=[("", requested, (3, 1))],
+        synthesis_responses=[(SCRIPT_2, (5, 2))],
+    )
+
+    result = _pipeline(provider, max_tool_calls=2).generate("Recode.")
+
+    assert result.tool_call_count == 2
+    assert len(result.tool_calls) == 2
+    assert result.tool_call_count == len(result.tool_calls)
+    assert result.autonomous_fallback is False
+    assert "grass.tools" in result.code
+
+
+def test_duplicates_are_counted_without_reexecuting_the_tool():
+    duplicate = ToolCallRequest("search_modules", {"query": "recode"})
+    provider = PipelineProvider(
+        tool_responses=[
+            ("", [duplicate], (2, 1)),
+            ("", [duplicate], (2, 1)),
+            ("", [duplicate], (2, 1)),
+        ],
+        synthesis_responses=[(SCRIPT_2, (6, 2))],
+    )
+    retriever = PipelineRetriever()
+
+    result = _pipeline(provider, retriever=retriever).generate("Recode.")
+
+    assert retriever.retrieve_calls == 1, "the duplicate must not re-execute"
+    assert result.tool_call_count == 3
+    assert result.duplicate_tool_calls == 2
+    assert [entry["status"] for entry in result.tool_calls] == [
+        "ok",
+        "duplicate",
+        "duplicate",
+    ]
+    duplicate_notice = result.react_trace["tool_calls"][1]["observation"]
+    assert "Duplicate tool call rejected" in duplicate_notice
+
+
+def test_failed_forced_synthesis_records_the_duplicate_fallback_reason():
+    duplicate = ToolCallRequest("search_modules", {"query": "recode"})
+    provider = PipelineProvider(
+        tool_responses=[
+            ("", [duplicate], (2, 1)),
+            ("", [duplicate], (2, 1)),
+            ("", [duplicate], (2, 1)),
+        ],
+        synthesis_responses=[
+            ("", (2, 0)),  # forced synthesis fails
+            (SCRIPT_2, (4, 2)),  # clean manual-kb fallback
+        ],
+    )
+
+    result = _pipeline(provider).generate("Recode.")
+
+    assert result.autonomous_fallback is True
+    assert result.fallback_reason == "consecutive_duplicate_tool_calls"
+    assert result.duplicate_tool_calls == 2
+    assert result.code == SCRIPT_2.strip()
+
+
+def test_react_turns_never_exceed_max_tool_calls_plus_two():
+    mixed = [
+        ("", [], (1, 0)),
+        ("", [ToolCallRequest("search_modules", {"query": "a"})], (1, 0)),
+        ("", [], (1, 0)),
+        ("", [ToolCallRequest("search_modules", {"query": "b"})], (1, 0)),
+        ("", [], (1, 0)),
+        ("", [ToolCallRequest("search_modules", {"query": "c"})], (1, 0)),
+    ]
+    provider = PipelineProvider(
+        tool_responses=mixed,
+        synthesis_responses=[(SCRIPT_2, (4, 2))],
+    )
+
+    result = _pipeline(provider, max_tool_calls=4).generate("Recode.")
+
+    assert result.react_turns == 6
+    assert result.react_turns <= 4 + 2
+    assert result.autonomous_fallback is True
+    assert result.fallback_reason == "no_progress_stall"
+
+
+class TimeoutProvider(PipelineProvider):
+    def chat_with_tools(self, messages, tools=None, options=None):
+        self.messages.append(messages)
+        raise TimeoutError("provider turn timed out")
+
+
+def test_provider_timeout_triggers_provider_timeout_fallback():
+    provider = TimeoutProvider(synthesis_responses=[(SCRIPT, (3, 2))])
+
+    result = _pipeline(provider).generate("Recode.")
+
+    assert result.autonomous_fallback is True
+    assert result.fallback_reason == "provider_timeout"
+    assert result.react_turns == 1
+    assert result.code == SCRIPT.strip()
+
+
+def test_manual_card_budget_overflow_closes_tool_calling():
+    provider = PipelineProvider(
+        tool_responses=[
+            (
+                "",
+                [ToolCallRequest("get_manual_card", {"module_name": "r.recode"})],
+                (2, 1),
+            )
+        ],
+        synthesis_responses=[(SCRIPT_2, (5, 2))],
+    )
+    config = GenerationConfig(
+        pipeline="autonomous",
+        num_ctx=8192,
+        max_tool_calls=6,
+        manual_context_tokens=1,
+    )
+    pipeline = AutonomousPipeline(
+        provider=provider,
+        retriever=PipelineRetriever(),
+        config=config,
+        inventory=MapInventory(rasters=("elevation",), vectors=("roads",)),
+    )
+
+    result = pipeline.generate("Recode.")
+
+    assert result.tool_call_count == 1
+    assert result.tool_calls[0]["status"] == "budget_exceeded"
+    assert result.autonomous_fallback is False
+    assert "grass.tools" in result.code
+
+
+def test_context_guard_closes_tool_calling(monkeypatch):
+    import grass_agent.autonomous as autonomous_module
+
+    monkeypatch.setattr(autonomous_module, "estimate_tokens", lambda text: 10**9)
+    provider = PipelineProvider(
+        tool_responses=[
+            ("", [ToolCallRequest("search_modules", {"query": "recode"})], (2, 1))
+        ],
+        synthesis_responses=[(SCRIPT_2, (5, 2))],
+    )
+
+    result = _pipeline(provider).generate("Recode.")
+
+    assert result.tool_call_count == 1
+    assert result.autonomous_fallback is True
+    assert result.fallback_reason == "no_progress_stall"
+
+
+def test_each_generate_call_starts_with_a_clean_attempt_state():
+    provider = PipelineProvider(
+        tool_responses=[
+            (
+                "",
+                [ToolCallRequest("get_manual_card", {"module_name": "r.recode"})],
+                (2, 1),
+            ),
+            (SCRIPT_2, [], (3, 2)),
+            (SCRIPT, [], (3, 2)),
+        ]
+    )
+    pipeline = _pipeline(provider)
+
+    first = pipeline.generate("Recode.")
+    second = pipeline.generate("Generate directly.")
+
+    assert first.manual_cards
+    assert first.tool_call_count == 1
+    assert second.tool_calls == []
+    assert second.tool_call_count == 0
+    assert second.manual_cards == []
+    assert second.inspected_maps == []
+    assert second.react_prompt_tokens == 0
+
+
+def test_unknown_tools_return_structured_diagnostics():
+    provider = PipelineProvider(
+        tool_responses=[
+            ("", [ToolCallRequest("r.recode", {"input": "slope"})], (2, 1)),
+            (SCRIPT_2, [], (3, 2)),
+        ],
+    )
+
+    result = _pipeline(provider).generate("Recode.")
+
+    assert result.tool_calls[0]["status"] == "unknown_tool"
+    observation = result.react_trace["tool_calls"][0]["observation"]
+    assert "Unknown tool 'r.recode'" in observation
+    assert "search_modules, get_manual_card, describe_vector, describe_raster" in observation
+    assert result.autonomous_fallback is False

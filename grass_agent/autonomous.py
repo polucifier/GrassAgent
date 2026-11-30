@@ -1215,6 +1215,18 @@ class AutonomousPipeline:
         )
 
     # --------------------------------------------------------------- generate
+    def _reset_attempt_state(self) -> None:
+        """Each case starts with zero cards, maps, and tool telemetry."""
+        self.collected_records = []
+        self.collected_alternatives = {}
+        self.rendered_cards = []
+        self.manual_tokens = 0
+        self.manual_omissions = []
+        self.retrieved_tools = []
+        self.inspected_maps = []
+        self.layer_observations = []
+        self.last_response = ""
+
     def generate(
         self,
         request: str,
@@ -1222,6 +1234,7 @@ class AutonomousPipeline:
         inventory=None,
     ):
         """Run Attempt 1's bounded ReAct loop and return a generation result."""
+        self._reset_attempt_state()
         if inventory is not None:
             self.inventory = inventory
         block = (inventory_block or "").strip()
@@ -1340,6 +1353,9 @@ class AutonomousPipeline:
                         "content": record.observation,
                     }
                 )
+                if record.status == "budget_exceeded":
+                    stop_reason = "manual_budget_exhausted"
+                    break
                 if consecutive_duplicates >= 2:
                     stop_reason = "consecutive_duplicate_tool_calls"
                     break

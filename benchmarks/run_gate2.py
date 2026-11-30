@@ -85,6 +85,7 @@ from grass_agent.results import (  # noqa: E402
     save_manuals_artifact,
     save_plan_artifact,
     save_run_meta,
+    save_trace_artifact,
 )
 from grass_agent.semantic import build_semantic_spec, load_expectations  # noqa: E402
 from llm_provider import DEFAULT_NUM_PREDICT, OllamaProvider  # noqa: E402
@@ -487,6 +488,9 @@ def run_case(
     last_plan_fallback = False
     last_shortlist_shortfall = False
     last_shortlist: list[str] = []
+    # Feature 005: Attempt-1 ReAct evidence retained for single-shot repairs.
+    last_layer_metadata_block = ""
+    last_autonomous_manual_card = ""
 
     def used(tier: str) -> int:
         return sum(1 for a in result.attempts if a.budget_tier == tier)
@@ -597,6 +601,16 @@ def run_case(
                     planned_tools=last_planned_tools,
                     tool_swap_candidates=swap_candidates,
                     tool_swap=desired_swap,
+                    manual_card=(
+                        last_autonomous_manual_card or None
+                        if config.pipeline == "autonomous"
+                        else None
+                    ),
+                    layer_metadata=(
+                        last_layer_metadata_block
+                        if config.pipeline == "autonomous"
+                        else ""
+                    ),
                 )
                 repair = healer.repair(context, pivot=pivot)
                 generation = PipelineGenerationResult(
@@ -613,6 +627,19 @@ def run_case(
                     planned_tools=list(last_planned_tools),
                 )
                 pivot_used = repair.pivot_used
+
+        if config.pipeline == "autonomous":
+            layer_block = getattr(generation, "layer_metadata_block", "") or ""
+            if layer_block.strip():
+                last_layer_metadata_block = layer_block
+            gathered_cards = list(getattr(generation, "manual_cards", None) or [])
+            rendered_cards = [
+                getattr(card, "rendered", "") or str(card)
+                for card in gathered_cards
+            ]
+            rendered_text = "\n\n".join(text for text in rendered_cards if text)
+            if rendered_text.strip():
+                last_autonomous_manual_card = rendered_text
 
         code = generation.code
         prompt_tokens = generation.prompt_tokens
@@ -921,6 +948,17 @@ def _apply_generation_metadata(
     attempt.planner_completion_tokens = int(
         generation.planner_completion_tokens or 0
     )
+    # ---- Feature 005 autonomous telemetry
+    attempt.react_turns = int(generation.react_turns or 0)
+    attempt.tool_calls = [dict(entry) for entry in (generation.tool_calls or [])]
+    attempt.tool_call_count = int(generation.tool_call_count or 0)
+    attempt.duplicate_tool_calls = int(generation.duplicate_tool_calls or 0)
+    attempt.inspected_maps = list(generation.inspected_maps or [])
+    attempt.autonomous_fallback = bool(generation.autonomous_fallback)
+    attempt.react_prompt_tokens = int(generation.react_prompt_tokens or 0)
+    attempt.react_completion_tokens = int(
+        generation.react_completion_tokens or 0
+    )
 
 
 def _save_generation_artifacts(
@@ -950,6 +988,8 @@ def _save_generation_artifacts(
             ),
         }
         save_plan_artifact(output_root, tc_id, ordinal, payload)
+    if config.pipeline == "autonomous" and generation.react_trace:
+        save_trace_artifact(output_root, tc_id, ordinal, generation.react_trace)
     if generation.manual_cards:
         cards = []
         for card in generation.manual_cards:
@@ -1346,6 +1386,7 @@ def execute_suite(
             pipeline=config.pipeline,
             num_ctx=config.num_ctx,
             manual_context_tokens=config.resolve_manual_budget(),
+            max_tool_calls=config.max_tool_calls,
         )
         renderer(report_path, summary, results)
         print("Partial report written.", file=sys.stderr)
@@ -1380,6 +1421,7 @@ def execute_suite(
         pipeline=config.pipeline,
         num_ctx=config.num_ctx,
         manual_context_tokens=config.resolve_manual_budget(),
+        max_tool_calls=config.max_tool_calls,
     )
 
     save_run_meta(
@@ -1399,6 +1441,13 @@ def execute_suite(
             "pipeline": config.pipeline,
             "num_ctx": config.num_ctx,
             "manual_context_tokens": config.resolve_manual_budget(),
+            "max_tool_calls": config.max_tool_calls,
+            "tool_timeout_s": config.tool_timeout_s,
+            "react_turns_total": summary.react_turns_total,
+            "tool_calls_total": summary.tool_calls_total,
+            "duplicate_tool_calls": summary.duplicate_tool_calls,
+            "layer_inspections": summary.layer_inspections,
+            "autonomous_fallbacks": summary.autonomous_fallbacks,
             "manual_cards_rendered": summary.manual_cards_rendered,
             "manual_budget_failures": summary.manual_budget_failures,
             "context_overflow_events": summary.context_overflow_events,
@@ -1484,6 +1533,7 @@ def main(argv: list[str] | None = None) -> int:
         pipeline=config.pipeline,
         num_ctx=config.num_ctx,
         manual_context_tokens=config.resolve_manual_budget(),
+        max_tool_calls=config.max_tool_calls,
     )
 
     if args.report_only:

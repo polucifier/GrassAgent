@@ -111,12 +111,19 @@ class RepairContext:
     manual_card: str = ""
     tool_swap_candidates: list[str] = field(default_factory=list)
     tool_swap: str | None = None
+    # Feature 005: Attempt 1 layer observations, or "" for every other mode.
+    layer_metadata: str = ""
 
     def _feature_block(self) -> str:
-        """Optional manual/plan context; empty for a legacy default context."""
+        """Optional manual/plan/layer context; empty for a legacy context."""
         blocks: list[str] = []
         if self.manual_card.strip():
             blocks.append(f"### Manual card (authoritative)\n\n{self.manual_card.strip()}")
+        if self.layer_metadata.strip():
+            blocks.append(
+                "### Inspected Layer Metadata (authoritative)\n\n"
+                f"{self.layer_metadata.strip()}"
+            )
         if self.plan is not None:
             blocks.append(f"### Current Plan (advisory)\n\n{_format_plan(self.plan)}")
         if self.tool_swap_candidates:
@@ -579,6 +586,7 @@ class Healer:
         tool_swap_candidates: list[str] | None = None,
         tool_swap: str | None = None,
         manual_card: str | None = None,
+        layer_metadata: str = "",
     ) -> RepairContext:
         documentation, _, _ = self.targeted_documentation(
             failing_tool, error_text, original_prompt
@@ -614,6 +622,7 @@ class Healer:
             manual_card=feature_card or "",
             tool_swap_candidates=list(tool_swap_candidates or []),
             tool_swap=tool_swap,
+            layer_metadata=layer_metadata or "",
         )
 
     def repair(self, context: RepairContext, pivot: bool = False) -> RepairAttempt:
