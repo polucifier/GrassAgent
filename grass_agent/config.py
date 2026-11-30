@@ -20,16 +20,20 @@ from pathlib import Path
 NC_PROJECT_NAMES = ("nc_basic_spm_grass8", "nc_spm_08_grass7")
 
 # ---------------------------------------------------------------- Feature 004
+# ``legacy`` is retained only so historical case_result.json documents remain
+# readable. It is never an active CLI or configuration mode.
 PIPELINE_LEGACY = "legacy"
+PIPELINE_NO_RAG = "no-rag"
 PIPELINE_MANUAL_KB = "manual-kb"
 PIPELINE_PLANNED = "planned"
 PIPELINE_AUTONOMOUS = "autonomous"
 PIPELINE_MODES = (
-    PIPELINE_LEGACY,
+    PIPELINE_NO_RAG,
     PIPELINE_MANUAL_KB,
     PIPELINE_PLANNED,
     PIPELINE_AUTONOMOUS,
 )
+DEFAULT_PIPELINE = PIPELINE_MANUAL_KB
 
 # Constitution v1.4.0: local Ollama models approved for benchmark runs.
 APPROVED_PLANNER_MODELS = frozenset(
@@ -128,8 +132,8 @@ class ExecutionConfig:
     # independently (FR-001). `max_retries` remains the both-tier shorthand.
     max_static_retries: int = 2
     max_runtime_retries: int = 2
-    pilot_suite: str = "benchmarks/benchmark_prompts_pilot10.json"
-    pilot_expectations: str = "benchmarks/pilot_expectations.json"
+    pilot_suite: str = "benchmarks/benchmark_prompts_40.json"
+    pilot_expectations: str = "benchmarks/benchmark_expectations_40.json"
     semantic_query_timeout_s: int = 30
     semantic_probe_timeout_s: int = 60
     semantic_probe_grace_s: int = 5
@@ -139,11 +143,11 @@ class ExecutionConfig:
     semantic_enabled: bool = False
 
     # ---- Feature 004 additive fields (legacy defaults unchanged) ----------
-    pipeline: str = PIPELINE_LEGACY
+    pipeline: str = DEFAULT_PIPELINE
     num_ctx: int = DEFAULT_NUM_CTX
     manual_context_tokens: int | None = None
-    # None means "resolve from the pipeline": True for manual-kb/planned, and
-    # the explicit legacy opt-in (default False) otherwise.
+    # None means "resolve from the pipeline": strict validation is always on
+    # for the active modes. The flag is retained only for historical callers.
     strict_options: bool | None = None
     shortlist_k: int = DEFAULT_SHORTLIST_K
     planner_model: str | None = None
@@ -166,12 +170,8 @@ class ExecutionConfig:
         return int(DEFAULT_MANUAL_BUDGET_FRACTION * self.num_ctx)
 
     def effective_strict_options(self) -> bool:
-        """Strict closed-enum validation is always on in the new modes."""
-        if self.pipeline in (
-            PIPELINE_MANUAL_KB,
-            PIPELINE_PLANNED,
-            PIPELINE_AUTONOMOUS,
-        ):
+        """Strict closed-enum validation is always on in the active modes."""
+        if self.pipeline in PIPELINE_MODES:
             return True
         return bool(self.strict_options)
 
@@ -205,11 +205,6 @@ class ExecutionConfig:
             )
         if self.tool_timeout_s <= 0:
             errors.append("tool_timeout_s must be > 0")
-        if self.strict_options and self.pipeline != PIPELINE_LEGACY:
-            errors.append(
-                "--strict-options is a legacy-only opt-in; strict validation is "
-                f"always active in --pipeline {self.pipeline}"
-            )
         if self.manual_context_tokens is not None:
             if self.manual_context_tokens <= 0:
                 errors.append("--manual-context-tokens must be > 0")

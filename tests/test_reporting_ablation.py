@@ -95,7 +95,7 @@ def test_report_header_includes_pipeline_metadata():
 def test_ablation_has_one_row_per_mode():
     rows = [
         {
-            "pipeline": "legacy",
+            "pipeline": "no-rag",
             "model": "m",
             "num_ctx": 8192,
             "dataset": "nc",
@@ -134,9 +134,10 @@ def test_ablation_has_one_row_per_mode():
         },
     ]
     table = render_pipeline_ablation(rows)
-    assert "| `legacy`" in table
+    assert "| `no-rag`" in table
     assert "| `manual-kb`" in table
     assert "| `planned`" in table
+    assert "| `legacy`" not in table
     # Each row keeps its own denominator.
     assert table.count("8/10") >= 1
     assert "9/10" in table
@@ -146,7 +147,7 @@ def test_ablation_has_one_row_per_mode():
 def test_ablation_labels_a_different_configuration():
     rows = [
         {
-            "pipeline": "legacy",
+            "pipeline": "no-rag",
             "model": "qwen2.5-coder:7b",
             "num_ctx": 8192,
             "dataset": "nc",

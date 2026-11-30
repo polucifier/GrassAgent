@@ -113,6 +113,8 @@ class RepairContext:
     tool_swap: str | None = None
     # Feature 005: Attempt 1 layer observations, or "" for every other mode.
     layer_metadata: str = ""
+    # No-rag repairs deliberately receive no task/documentation context.
+    no_rag: bool = False
 
     def _feature_block(self) -> str:
         """Optional manual/plan/layer context; empty for a legacy context."""
@@ -139,6 +141,14 @@ class RepairContext:
         return "\n\n".join(blocks) + ("\n\n" if blocks else "")
 
     def to_user_message(self) -> str:
+        if self.no_rag:
+            return (
+                "Previous script:\n\n"
+                f"{self.previous_code}\n\n"
+                "The script failed with:\n\n"
+                f"{self.error_text}\n\n"
+                "Return the complete corrected Python script."
+            )
         grounding = f"{self.available_maps}\n\n" if self.available_maps.strip() else ""
         feature_block = self._feature_block()
         if not self.attempt_history:
@@ -588,6 +598,18 @@ class Healer:
         manual_card: str | None = None,
         layer_metadata: str = "",
     ) -> RepairContext:
+        if self.pipeline == "no-rag":
+            return RepairContext(
+                original_prompt="",
+                previous_code=previous_code,
+                error_text=error_text,
+                tool_documentation="",
+                available_maps="",
+                attempt_history=[],
+                pivot=False,
+                pipeline=self.pipeline,
+                no_rag=True,
+            )
         documentation, _, _ = self.targeted_documentation(
             failing_tool, error_text, original_prompt
         )

@@ -201,15 +201,25 @@ def test_all_historical_case_results_load_with_defaulted_feature_005_fields():
     for path in paths:
         payload = json.loads(path.read_text(encoding="utf-8"))
         loaded = CaseResult.from_dict(payload)
-        for attempt in loaded.attempts:
-            assert attempt.react_turns == 0
-            assert attempt.tool_calls == []
-            assert attempt.tool_call_count == 0
-            assert attempt.duplicate_tool_calls == 0
-            assert attempt.inspected_maps == []
-            assert attempt.autonomous_fallback is False
-            assert attempt.react_prompt_tokens == 0
-            assert attempt.react_completion_tokens == 0
+        for attempt_payload in payload.get("attempts", []):
+            attempt = next(
+                item for item in loaded.attempts
+                if item.ordinal == attempt_payload.get("ordinal", 1)
+            )
+            # Only pre-Feature-005 records must default every telemetry field.
+            if "react_turns" not in attempt_payload:
+                assert attempt.react_turns == 0
+                assert attempt.tool_calls == []
+                assert attempt.tool_call_count == 0
+                assert attempt.duplicate_tool_calls == 0
+                assert attempt.inspected_maps == []
+                assert attempt.autonomous_fallback is False
+                assert attempt.react_prompt_tokens == 0
+                assert attempt.react_completion_tokens == 0
+            # WIND audit is newer than every shipped artifact.
+            assert attempt.wind_hash_before == ""
+            assert attempt.wind_hash_after == ""
+            assert attempt.wind_unchanged is True
 
 
 def test_trace_artifact_is_written_atomically_with_the_full_payload(tmp_path):
@@ -621,7 +631,7 @@ def test_four_mode_ablation_renders_separate_denominators_and_defaults():
             "cases_semantic": 10,
             "pass_at_semantic": 7,
         }
-        for mode in ("legacy", "manual-kb", "planned")
+        for mode in ("no-rag", "manual-kb", "planned")
     ]
     rows.append(
         {
@@ -645,8 +655,9 @@ def test_four_mode_ablation_renders_separate_denominators_and_defaults():
     assert "Tool calls" in table
     assert "Layer inspections" in table
     assert "Auto fallbacks" in table
-    for mode in ("legacy", "manual-kb", "planned", "autonomous"):
+    for mode in ("no-rag", "manual-kb", "planned", "autonomous"):
         assert f"| `{mode}`" in table
+    assert "| `legacy`" not in table
     assert "12" in table and "3" in table
     assert table.count("8/10") == 3
 

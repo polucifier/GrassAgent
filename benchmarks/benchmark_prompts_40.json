@@ -1,0 +1,1505 @@
+{
+  "version": "1.0.0",
+  "name": "gate3-semantic-40",
+  "tier": "benchmark",
+  "description": "40 deterministic, output-producing geospatial tasks with independent semantic assertions.",
+  "target_dataset": "nc_basic_spm_grass7",
+  "case_count": 40,
+  "output_prefix": "bench_",
+  "test_cases": [
+    {
+      "id": "bench_tc_01",
+      "source_id": "tc_01",
+      "source_suite": "tier1",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Create a 200-meter buffer around the stream network and write the areas to the vector map bench_streams_buffer.",
+      "expected_tools": [
+        "v.buffer"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_streams_buffer",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_streams_buffer",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_streams_buffer",
+          "check": "geometry_type",
+          "expected": "area"
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_02",
+      "source_id": "tc_02",
+      "source_suite": "tier1",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Calculate slope and aspect from the elevation raster. Write the slope to bench_slope and the aspect to bench_aspect.",
+      "expected_tools": [
+        "r.slope.aspect"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_slope",
+          "type": "raster"
+        },
+        {
+          "name": "bench_aspect",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_slope",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_slope",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 90
+        },
+        {
+          "output": "bench_slope",
+          "check": "mean",
+          "tolerance": 0.05
+        },
+        {
+          "output": "bench_aspect",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_aspect",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 360
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_03",
+      "source_id": "tc_03",
+      "source_suite": "tier1",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Import the roads shapefile and write the road lines to bench_imported_roads.",
+      "expected_tools": [
+        [
+          "v.import",
+          "v.in.ogr"
+        ]
+      ],
+      "auxiliary_inputs": [
+        "roads.shp"
+      ],
+      "outputs": [
+        {
+          "name": "bench_imported_roads",
+          "type": "vector",
+          "geometry": "line"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_imported_roads",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_imported_roads",
+          "check": "geometry_type",
+          "expected": "line"
+        },
+        {
+          "output": "bench_imported_roads",
+          "check": "required_columns",
+          "columns": [
+            "cat"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_04",
+      "source_id": "tc_04",
+      "source_suite": "tier1",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Rasterize the boundary_region vector polygons to a 30-meter raster named bench_region_raster.",
+      "expected_tools": [
+        "v.to.rast"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_region_raster",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_region_raster",
+          "check": "non_null_count",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_05",
+      "source_id": "tc_05",
+      "source_suite": "tier1",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Compute slope from the elevation raster and generate 10-meter contour lines. Write the slope to bench_slope_contours and the contours to bench_contours.",
+      "expected_tools": [
+        "r.slope.aspect",
+        "r.contour"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_slope_contours",
+          "type": "raster"
+        },
+        {
+          "name": "bench_contours",
+          "type": "vector",
+          "geometry": "line"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_slope_contours",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_slope_contours",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 90
+        },
+        {
+          "output": "bench_slope_contours",
+          "check": "mean",
+          "tolerance": 0.05
+        },
+        {
+          "output": "bench_contours",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_contours",
+          "check": "geometry_type",
+          "expected": "line"
+        },
+        {
+          "output": "bench_contours",
+          "check": "required_columns",
+          "columns": [
+            "cat",
+            "level"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_06",
+      "source_id": "tc_06",
+      "source_suite": "tier1",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Buffer the stream network by 100 meters and rasterize the buffered areas. Write the vector buffer to bench_streams_buffer_100m and the raster to bench_streams_buffer_raster.",
+      "expected_tools": [
+        "v.buffer",
+        "v.to.rast"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_streams_buffer_100m",
+          "type": "vector",
+          "geometry": "area"
+        },
+        {
+          "name": "bench_streams_buffer_raster",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_streams_buffer_100m",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_streams_buffer_100m",
+          "check": "geometry_type",
+          "expected": "area"
+        },
+        {
+          "output": "bench_streams_buffer_raster",
+          "check": "non_null_count",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_07",
+      "source_id": "tc_07",
+      "source_suite": "tier1",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Import boundary.shp, create a 50-meter buffer around it, and calculate mean elevation for each buffered polygon. Write the buffered polygons with the statistics to bench_boundary_buffer.",
+      "expected_tools": [
+        [
+          "v.import",
+          "v.in.ogr"
+        ],
+        "v.buffer",
+        "v.rast.stats"
+      ],
+      "auxiliary_inputs": [
+        "boundary.shp"
+      ],
+      "outputs": [
+        {
+          "name": "bench_boundary_buffer",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_boundary_buffer",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_boundary_buffer",
+          "check": "geometry_type",
+          "expected": "area"
+        },
+        {
+          "output": "bench_boundary_buffer",
+          "check": "required_columns",
+          "columns": [
+            "cat"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_08",
+      "source_id": "tc_08",
+      "source_suite": "tier1",
+      "tier": 1,
+      "category": "edge_case",
+      "prompt": "Calculate binary viewshed visibility from the elevation raster starting at coordinate 635000,216500. Write the result to bench_viewshed.",
+      "expected_tools": [
+        "r.viewshed"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_viewshed",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_viewshed",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_viewshed",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 1
+        },
+        {
+          "output": "bench_viewshed",
+          "check": "mean",
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_09",
+      "source_id": "tc_09",
+      "source_suite": "tier1",
+      "tier": 1,
+      "category": "edge_case",
+      "prompt": "Multiply the elevation raster by 2 using raster map calculation and write the result to bench_elevation_double.",
+      "expected_tools": [
+        "r.mapcalc"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_elevation_double",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_elevation_double",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_elevation_double",
+          "check": "value_range",
+          "min_value": 115,
+          "max": 305
+        },
+        {
+          "output": "bench_elevation_double",
+          "check": "mean",
+          "tolerance": 0.01
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_10",
+      "source_id": "tc_10",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Overlay the geology polygons with the boundary_region polygon and write the intersected areas to bench_geology_clipped.",
+      "expected_tools": [
+        [
+          "v.overlay",
+          "v.clip"
+        ]
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_geology_clipped",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_geology_clipped",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_geology_clipped",
+          "check": "geometry_type",
+          "expected": "area"
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_11",
+      "source_id": "tc_11",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Import points.geojson, extract the point with cat=1, and create concentric 250-meter buffer rings from 250 to 2000 meters. Write the buffered areas to bench_point_buffers.",
+      "expected_tools": [
+        [
+          "v.import",
+          "v.in.ogr"
+        ],
+        "v.extract",
+        "v.buffer"
+      ],
+      "auxiliary_inputs": [
+        "points.geojson"
+      ],
+      "outputs": [
+        {
+          "name": "bench_point_buffers",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_point_buffers",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_point_buffers",
+          "check": "geometry_type",
+          "expected": "area"
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_12",
+      "source_id": "tc_12",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Compute shaded relief from the elevation raster with sun azimuth 315 and sun altitude 45, writing the result to bench_relief.",
+      "expected_tools": [
+        "r.relief"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_relief",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_relief",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_relief",
+          "check": "value_range",
+          "min_value": 175,
+          "max": 184
+        },
+        {
+          "output": "bench_relief",
+          "check": "mean",
+          "tolerance": 0.01
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_13",
+      "source_id": "tc_13",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "edge_case",
+      "prompt": "Create a binary raster named bench_high_elevation containing 1 where elevation is greater than 150 meters and null elsewhere.",
+      "expected_tools": [
+        "r.mapcalc"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_high_elevation",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_high_elevation",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_high_elevation",
+          "check": "value_range",
+          "min_value": 1,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_14",
+      "source_id": "tc_14",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Clean the road network vector by removing duplicate line segments and snapping nodes with a 1-meter threshold. Write the cleaned roads to bench_roads_clean.",
+      "expected_tools": [
+        "v.clean"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_roads_clean",
+          "type": "vector",
+          "geometry": "line"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_roads_clean",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_roads_clean",
+          "check": "geometry_type",
+          "expected": "line"
+        },
+        {
+          "output": "bench_roads_clean",
+          "check": "any_of",
+          "any_of": [
+            {
+              "check": "required_columns",
+              "columns": [
+                "cat",
+                "ROAD_NAME"
+              ]
+            },
+            {
+              "check": "required_columns",
+              "columns": [
+                "cat",
+                "STNAME"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_15",
+      "source_id": "tc_15",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Add an area_sqm column to the geology polygons and populate it with each polygon's area in square meters. Write the result to bench_geology_area.",
+      "expected_tools": [
+        "v.db.addcolumn",
+        "v.to.db"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_geology_area",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_geology_area",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_geology_area",
+          "check": "geometry_type",
+          "expected": "area"
+        },
+        {
+          "output": "bench_geology_area",
+          "check": "required_columns",
+          "columns": [
+            "cat",
+            "area_sqm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_16",
+      "source_id": "tc_16",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "edge_case",
+      "prompt": "Compute a least-cost surface across the elevation raster from start coordinate 635000,216500 using elevation as the cost surface, writing bench_cost_surface.",
+      "expected_tools": [
+        "r.cost"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_cost_surface",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_cost_surface",
+          "check": "non_null_count",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_17",
+      "source_id": "tc_17",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Smooth the elevation raster with a 5x5 moving average window and write the result to bench_elevation_smoothed.",
+      "expected_tools": [
+        "r.neighbors"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_elevation_smoothed",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_elevation_smoothed",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_elevation_smoothed",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 500
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_18",
+      "source_id": "tc_18",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Dissolve adjacent geology polygons that share the same GEO_NAME attribute. Write the dissolved polygons to bench_geology_dissolved.",
+      "expected_tools": [
+        "v.dissolve"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_geology_dissolved",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_geology_dissolved",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_geology_dissolved",
+          "check": "geometry_type",
+          "expected": "area"
+        },
+        {
+          "output": "bench_geology_dissolved",
+          "check": "required_columns",
+          "columns": [
+            "cat",
+            "GEO_NAME"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_19",
+      "source_id": "tc_19",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "edge_case",
+      "prompt": "Create a raster named bench_elevation_below_200 containing elevation values only where elevation is at most 200 meters and null elsewhere.",
+      "expected_tools": [
+        "r.mapcalc"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_elevation_below_200",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_elevation_below_200",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_elevation_below_200",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 200
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_20",
+      "source_id": "tc_20",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Reclassify the landuse raster into broad categories using reclass rules and write the result to bench_landuse_reclass.",
+      "expected_tools": [
+        "r.reclass"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_landuse_reclass",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_landuse_reclass",
+          "check": "non_null_count",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_21",
+      "source_id": "tc_21",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Convert the lakes raster cells into vector polygons and write them to bench_lakes_polygons.",
+      "expected_tools": [
+        "r.to.vect"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_lakes_polygons",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_lakes_polygons",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_lakes_polygons",
+          "check": "geometry_type",
+          "expected": "area"
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_22",
+      "source_id": "tc_22",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Extract the named road features from the road network into bench_named_roads.",
+      "expected_tools": [
+        "v.extract"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_named_roads",
+          "type": "vector",
+          "geometry": "line"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_named_roads",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_named_roads",
+          "check": "geometry_type",
+          "expected": "line"
+        },
+        {
+          "output": "bench_named_roads",
+          "check": "any_of",
+          "any_of": [
+            {
+              "check": "required_columns",
+              "columns": [
+                "cat",
+                "ROAD_NAME"
+              ]
+            },
+            {
+              "check": "required_columns",
+              "columns": [
+                "cat",
+                "STNAME"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_23",
+      "source_id": "tc_23",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Compute flow direction from the elevation raster and write the drainage direction raster to bench_flow_direction.",
+      "expected_tools": [
+        "r.watershed"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_flow_direction",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_flow_direction",
+          "check": "non_null_count",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_24",
+      "source_id": "tc_24",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "edge_case",
+      "prompt": "Create a binary raster named bench_lakes_mask with 1 for lake cells and 0 elsewhere.",
+      "expected_tools": [
+        "r.mapcalc"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_lakes_mask",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_lakes_mask",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_lakes_mask",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_25",
+      "source_id": "tc_25",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Copy the geology vector to the new vector map bench_geology_copy.",
+      "expected_tools": [
+        "v.copy"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_geology_copy",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_geology_copy",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_geology_copy",
+          "check": "geometry_type",
+          "expected": "area"
+        },
+        {
+          "output": "bench_geology_copy",
+          "check": "required_columns",
+          "columns": [
+            "cat",
+            "GEO_NAME"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_26",
+      "source_id": "tc_26",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Calculate flow accumulation and drainage direction from elevation, then extract stream cells where accumulation exceeds 1000. Write accumulation to bench_accumulation and the extracted streams to bench_streams_raster.",
+      "expected_tools": [
+        "r.watershed",
+        "r.mapcalc"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_accumulation",
+          "type": "raster"
+        },
+        {
+          "name": "bench_streams_raster",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_accumulation",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_streams_raster",
+          "check": "non_null_count",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_27",
+      "source_id": "tc_27",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Compute drainage direction and delineate the subwatershed basin draining to outlet coordinate 640000,220000. Write the basin raster to bench_basin.",
+      "expected_tools": [
+        "r.watershed"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_basin",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_basin",
+          "check": "non_null_count",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_28",
+      "source_id": "tc_28",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Populate the geology polygons with area in an area_sqm column and perimeter in a perimeter_m column. Write the updated polygons to bench_geology_metrics.",
+      "expected_tools": [
+        "v.db.addcolumn",
+        "v.to.db"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_geology_metrics",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_geology_metrics",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_geology_metrics",
+          "check": "geometry_type",
+          "expected": "area"
+        },
+        {
+          "output": "bench_geology_metrics",
+          "check": "required_columns",
+          "columns": [
+            "cat",
+            "area_sqm",
+            "perimeter_m"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_29",
+      "source_id": "tc_29",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Import schools.shp and create 500-meter buffers around the schools. Write the buffers to bench_school_buffers.",
+      "expected_tools": [
+        [
+          "v.import",
+          "v.in.ogr"
+        ],
+        "v.buffer"
+      ],
+      "auxiliary_inputs": [
+        "schools.shp"
+      ],
+      "outputs": [
+        {
+          "name": "bench_school_buffers",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_school_buffers",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_school_buffers",
+          "check": "geometry_type",
+          "expected": "area"
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_30",
+      "source_id": "tc_30",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Extract geology polygons that have a non-null GEO_NAME into bench_named_geology.",
+      "expected_tools": [
+        "v.extract"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_named_geology",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_named_geology",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_named_geology",
+          "check": "geometry_type",
+          "expected": "area"
+        },
+        {
+          "output": "bench_named_geology",
+          "check": "required_columns",
+          "columns": [
+            "cat",
+            "GEO_NAME"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_31",
+      "source_id": "tc_31",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Create a convex hull around the hospital points and write it to bench_hospitals_hull.",
+      "expected_tools": [
+        "v.hull"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_hospitals_hull",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_hospitals_hull",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_hospitals_hull",
+          "check": "geometry_type",
+          "expected": "area"
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_32",
+      "source_id": "tc_32",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Calculate slope from elevation, reclassify slopes greater than 15 degrees into steep areas, and convert the steep areas to vector polygons. Write slope to bench_steep_slope and steep polygons to bench_steep.",
+      "expected_tools": [
+        "r.slope.aspect",
+        "r.reclass",
+        "r.to.vect"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_steep_slope",
+          "type": "raster"
+        },
+        {
+          "name": "bench_steep",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_steep_slope",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_steep_slope",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 90
+        },
+        {
+          "output": "bench_steep_slope",
+          "check": "mean",
+          "tolerance": 0.05
+        },
+        {
+          "output": "bench_steep",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_steep",
+          "check": "geometry_type",
+          "expected": "area"
+        },
+        {
+          "output": "bench_steep",
+          "check": "required_columns",
+          "columns": [
+            "cat"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_33",
+      "source_id": "tc_33",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Convert the hospital points to a raster and calculate the minimum Euclidean distance from each cell to the nearest hospital. Write the hospitals raster to bench_hospitals_raster and the distance surface to bench_distance.",
+      "expected_tools": [
+        "v.to.rast",
+        "r.grow.distance"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_hospitals_raster",
+          "type": "raster"
+        },
+        {
+          "name": "bench_distance",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_hospitals_raster",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_distance",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_distance",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 161506
+        },
+        {
+          "output": "bench_distance",
+          "check": "mean",
+          "tolerance": 0.05
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_34",
+      "source_id": "tc_34",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Calculate the mean elevation for each geology polygon and write the polygons with the statistic to bench_geology_elevation.",
+      "expected_tools": [
+        "v.rast.stats"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_geology_elevation",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_geology_elevation",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_geology_elevation",
+          "check": "geometry_type",
+          "expected": "area"
+        },
+        {
+          "output": "bench_geology_elevation",
+          "check": "required_columns",
+          "columns": [
+            "cat"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_35",
+      "source_id": "tc_35",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Interpolate a continuous elevation surface from the elev_points vector using regularized spline with tension. Write the result to bench_interpolated_elevation.",
+      "expected_tools": [
+        "v.surf.rst"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_interpolated_elevation",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_interpolated_elevation",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_interpolated_elevation",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 500
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_36",
+      "source_id": "tc_36",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Compute aspect from elevation and create a raster named bench_north_facing with 1 for north-facing cells (aspect between 315 and 45 degrees) and 0 otherwise.",
+      "expected_tools": [
+        "r.slope.aspect",
+        "r.mapcalc"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_north_facing",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_north_facing",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_north_facing",
+          "check": "value_range",
+          "min_value": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_37",
+      "source_id": "tc_37",
+      "source_suite": "tier2",
+      "tier": 1,
+      "category": "single_tool",
+      "prompt": "Calculate profile curvature from the elevation raster and write it to bench_profile_curvature.",
+      "expected_tools": [
+        "r.slope.aspect"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_profile_curvature",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_profile_curvature",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_profile_curvature",
+          "check": "value_range",
+          "min_value": -100,
+          "max": 100
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_38",
+      "source_id": "tc_38",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "edge_case",
+      "prompt": "Find the nearest hospital for each school and record the distance in a column named dist. Write the result to bench_schools_distance.",
+      "expected_tools": [
+        "v.distance"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_schools_distance",
+          "type": "vector",
+          "geometry": "point"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_schools_distance",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_schools_distance",
+          "check": "geometry_type",
+          "expected": "point"
+        },
+        {
+          "output": "bench_schools_distance",
+          "check": "required_columns",
+          "columns": [
+            "cat",
+            "dist"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_39",
+      "source_id": "tc_39",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Convert the lakes raster to polygons, create a 100-meter buffer around them, and rasterize the buffer. Write the buffered polygons to bench_lake_buffer and the raster to bench_lake_buffer_raster.",
+      "expected_tools": [
+        "r.to.vect",
+        "v.buffer",
+        "v.to.rast"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_lake_buffer",
+          "type": "vector",
+          "geometry": "area"
+        },
+        {
+          "name": "bench_lake_buffer_raster",
+          "type": "raster"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_lake_buffer",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_lake_buffer",
+          "check": "geometry_type",
+          "expected": "area"
+        },
+        {
+          "output": "bench_lake_buffer_raster",
+          "check": "non_null_count",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "id": "bench_tc_40",
+      "source_id": "tc_40",
+      "source_suite": "tier2",
+      "tier": 2,
+      "category": "multi_step",
+      "prompt": "Identify connected components of the lakes raster and convert them to vector polygons. Write the component raster to bench_lake_clumps and the polygons to bench_lake_clump_polygons.",
+      "expected_tools": [
+        "r.clump",
+        "r.to.vect"
+      ],
+      "auxiliary_inputs": [],
+      "outputs": [
+        {
+          "name": "bench_lake_clumps",
+          "type": "raster"
+        },
+        {
+          "name": "bench_lake_clump_polygons",
+          "type": "vector",
+          "geometry": "area"
+        }
+      ],
+      "assertions": [
+        {
+          "output": "bench_lake_clumps",
+          "check": "non_null_count",
+          "min": 1
+        },
+        {
+          "output": "bench_lake_clump_polygons",
+          "check": "feature_count",
+          "min": 1
+        },
+        {
+          "output": "bench_lake_clump_polygons",
+          "check": "geometry_type",
+          "expected": "area"
+        }
+      ]
+    }
+  ]
+}

@@ -139,13 +139,16 @@ def test_legacy_opt_in_enables_strict_validation():
     assert issues
 
 
-def test_strict_options_is_rejected_with_a_new_pipeline():
+def test_strict_options_flag_is_removed():
     from benchmarks import run_gate2
 
-    code = run_gate2.main(["--pipeline", "manual-kb", "--strict-options"])
-    assert code == 2
-    code = run_gate2.main(["--pipeline", "planned", "--strict-options"])
-    assert code == 2
+    with pytest.raises(SystemExit):
+        run_gate2.build_parser().parse_args(["--strict-options"])
+    config = run_gate2.resolve_config(
+        run_gate2.build_parser().parse_args(["--pipeline", "no-rag"])
+    )
+    assert config.effective_strict_options() is True
+    assert run_gate2.main(["--pipeline", "legacy"]) == 2
 
 
 def test_pipeline_and_budget_validation_is_argument_error():

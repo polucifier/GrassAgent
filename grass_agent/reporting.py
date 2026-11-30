@@ -32,6 +32,8 @@ GATE1_STATIC_VALIDITY = 0.900
 GATE2_PASS_AT_1 = 0.275
 GATE2_PASS_AT_HEALED = 0.325
 
+ACTIVE_PIPELINES = ("no-rag", "manual-kb", "planned", "autonomous")
+
 GATE3_SEMANTIC_CAVEATS = [
     "**Semantic pass is not universal correctness.** It means the declared "
     "assertions passed, not that the geospatial result is globally correct.",
@@ -105,6 +107,8 @@ class RunSummary:
     permanent_hash_before: str = ""
     permanent_hash_after: str = ""
     leaked_scratch_dirs: list[str] = field(default_factory=list)
+    wind_checked: int = 0
+    wind_mutations: int = 0
 
     # ---- Gate 3 additive aggregates
     max_static_retries: int = 2
@@ -387,6 +391,10 @@ def aggregate(
             # ---- Feature 004 evidence
             if attempt.manual_card_tokens > 0:
                 summary.manual_cards_rendered += 1
+            if attempt.wind_hash_before and attempt.wind_hash_after:
+                summary.wind_checked += 1
+                if not attempt.wind_unchanged:
+                    summary.wind_mutations += 1
             if attempt.error_excerpt and "manual card budget exceeded" in attempt.error_excerpt.lower():
                 summary.manual_budget_failures += 1
             if summary.pipeline != "legacy" and (
@@ -905,6 +913,19 @@ def render_gate3_markdown(summary: RunSummary, results: list[CaseResult]) -> str
         f"| Persistent mapset unchanged | "
         f"{'✅ yes' if summary.permanent_unchanged else '⚠️ unknown or changed'} |"
     )
+    add(
+        "| Computational region (WIND) unchanged | "
+        + (
+            "✅ yes"
+            if summary.wind_mutations == 0 and summary.wind_checked
+            else (
+                f"❌ no ({summary.wind_mutations} mutation(s))"
+                if summary.wind_mutations
+                else "⚠️ unknown (no WIND evidence)"
+            )
+        )
+        + " |"
+    )
     add(f"| Leaked scratch directories | {len(summary.leaked_scratch_dirs)} {summary.leaked_scratch_dirs or ''} |")
     add(
         f"| Accepted duplicate executions | {summary.accepted_duplicate_executions} "
@@ -938,6 +959,8 @@ def render_pipeline_ablation(rows) -> str:
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for row in rows or []:
         pipeline = _row_value(row, "pipeline", "legacy")
+        if pipeline not in ACTIVE_PIPELINES:
+            continue
         cases = int(_row_value(row, "cases_completed", 0) or 0)
         executed = int(_row_value(row, "pass_at_executed", 0) or 0)
         semantic_cases = int(_row_value(row, "cases_semantic", 0) or 0)

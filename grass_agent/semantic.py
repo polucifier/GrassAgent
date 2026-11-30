@@ -27,6 +27,7 @@ CHECKS = (
     "feature_count",
     "geometry_type",
     "required_columns",
+    "any_of",
 )
 OUTPUT_TYPES = ("raster", "vector")
 GEOMETRIES = ("point", "line", "area", "boundary")
@@ -96,6 +97,7 @@ class AssertionSpec:
     columns: list[str] = field(default_factory=list)
     tolerance: float | None = None
     expected_source: str = "reference"
+    any_of: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -277,6 +279,7 @@ def case_semantics(case: dict) -> CaseSemantics:
             columns=list(assertion.get("columns") or []),
             tolerance=assertion.get("tolerance"),
             expected_source=assertion.get("expected_source", "reference"),
+            any_of=list(assertion.get("any_of") or []),
         )
         for assertion in case.get("assertions") or []
     ]
@@ -325,11 +328,13 @@ def validate_pilot_suite(
     """
     violations: list[str] = []
     cases = pilot_cases(suite)
+    expected_count = int(suite.get("case_count", PILOT_CASE_COUNT) or PILOT_CASE_COUNT)
+    output_prefix = str(suite.get("output_prefix", PILOT_PREFIX) or PILOT_PREFIX)
 
     # --- composition
-    if len(cases) != PILOT_CASE_COUNT:
+    if len(cases) != expected_count:
         violations.append(
-            f"composition: expected exactly {PILOT_CASE_COUNT} cases, found {len(cases)}"
+            f"composition: expected exactly {expected_count} cases, found {len(cases)}"
         )
 
     tier1 = sum(1 for c in cases if _benchmark_tier(c) == 1)
@@ -392,9 +397,9 @@ def validate_pilot_suite(
         prompt = case.get("prompt", "")
         for output in outputs:
             name = output.get("name", "")
-            if not name.startswith(PILOT_PREFIX):
+            if not name.startswith(output_prefix):
                 violations.append(
-                    f"{case_id}: output {name!r} does not start with {PILOT_PREFIX!r}"
+                    f"{case_id}: output {name!r} does not start with {output_prefix!r}"
                 )
             if name and name not in prompt:
                 violations.append(
@@ -480,7 +485,12 @@ def _is_multi_step_or_mixed(case: dict) -> bool:
 
 
 def _is_display_only(case: dict) -> bool:
-    tools = [t for t in case.get("expected_tools") or [] if t]
+    tools: list[str] = []
+    for entry in case.get("expected_tools") or []:
+        if isinstance(entry, (list, tuple)):
+            tools.extend(str(item) for item in entry if item)
+        elif entry:
+            tools.append(str(entry))
     if not tools:
         return False
     return all(t in DISPLAY_ONLY_TOOLS or t.startswith("d.") for t in tools)
@@ -490,7 +500,34 @@ def _assertion_value_violations(case_id: str, assertion: dict) -> list[str]:
     check = assertion.get("check")
     output = assertion.get("output")
     problems: list[str] = []
-    if check == "value_range":
+    if check == "any_of":
+        alternatives = assertion.get("any_of")
+        if not isinstance(alternatives, list) or not alternatives:
+            problems.append(
+                f"{case_id}: any_of on {output!r} must declare a non-empty list"
+            )
+            return problems
+        for index, alternative in enumerate(alternatives):
+            if not isinstance(alternative, dict):
+                problems.append(
+                    f"{case_id}: any_of on {output!r} alternative {index} "
+                    "must be an object"
+                )
+                continue
+            alt_check = alternative.get("check")
+            if alt_check not in CHECKS or alt_check == "any_of":
+                problems.append(
+                    f"{case_id}: any_of on {output!r} alternative {index} has "
+                    f"unknown check {alt_check!r}"
+                )
+                continue
+            if (alternative.get("expected_source", "reference")) not in EXPECTED_SOURCES:
+                problems.append(
+                    f"{case_id}: any_of on {output!r} alternative {index} "
+                    "declares an inadmissible expected_source"
+                )
+            problems.extend(_assertion_value_violations(case_id, alternative))
+    elif check == "value_range":
         if assertion.get("min_value") is None and assertion.get("max") is None:
             # Bounds may come from the reference expectations instead.
             pass
@@ -584,6 +621,91 @@ def _reference_hash_violations(
 # --------------------------------------------------------------------------
 
 
+def _resolve_assertion_entry(entry, output_name: str, reference: dict | None) -> dict:
+    if isinstance(entry, AssertionSpec):
+        check = entry.check
+        expected_source = entry.expected_source
+        minimum = entry.min
+        min_value = entry.min_value
+        max_value = entry.max
+        expected = entry.expected
+        columns = list(entry.columns)
+        tolerance = entry.tolerance
+        alternatives = list(entry.any_of)
+    else:
+        check = entry.get("check", "")
+        expected_source = entry.get("expected_source", "reference")
+        minimum = entry.get("min")
+        min_value = entry.get("min_value")
+        max_value = entry.get("max")
+        expected = entry.get("expected")
+        columns = list(entry.get("columns") or [])
+        tolerance = entry.get("tolerance")
+        alternatives = list(entry.get("any_of") or [])
+
+    if expected_source not in EXPECTED_SOURCES:
+        raise ValueError(
+            f"assertion on {output_name!r} declares expected_source "
+            f"{expected_source!r}; only 'reference' is admissible"
+        )
+
+    if check == "any_of":
+        if not alternatives:
+            raise ValueError(
+                f"any_of assertion on {output_name!r} declares no alternatives"
+            )
+        return {
+            "output": output_name,
+            "check": "any_of",
+            "any_of": [
+                _resolve_assertion_entry(alt, output_name, reference)
+                for alt in alternatives
+            ],
+        }
+
+    resolved: dict = {
+        "output": output_name,
+        "check": check,
+    }
+    if check == "non_null_count":
+        resolved["min"] = minimum if minimum is not None else DEFAULT_COUNT_MIN
+    elif check == "value_range":
+        lo = min_value
+        hi = max_value
+        if lo is None and reference is not None:
+            lo = reference.get("min")
+        if hi is None and reference is not None:
+            hi = reference.get("max")
+        resolved["min_value"] = lo
+        resolved["max"] = hi
+    elif check == "mean":
+        if reference is None or reference.get("mean") is None:
+            raise ValueError(
+                f"mean assertion on {output_name!r} has no reference mean"
+            )
+        resolved["expected"] = reference.get("mean")
+        resolved["tolerance"] = (
+            tolerance if tolerance is not None else DEFAULT_MEAN_TOLERANCE
+        )
+    elif check == "feature_count":
+        resolved["min"] = minimum if minimum is not None else DEFAULT_COUNT_MIN
+    elif check == "geometry_type":
+        expected_geometry = expected
+        if expected_geometry is None and reference is not None:
+            expected_geometry = reference.get("geometry")
+        if expected_geometry is None:
+            raise ValueError(
+                f"geometry_type assertion on {output_name!r} has no expected "
+                f"geometry"
+            )
+        resolved["expected"] = expected_geometry
+    elif check == "required_columns":
+        resolved["columns"] = columns
+    else:
+        raise ValueError(f"unknown assertion check {check!r}")
+    return resolved
+
+
 def resolve_assertions(
     semantics: CaseSemantics, expectations_case: dict | None
 ) -> list[dict]:
@@ -594,56 +716,10 @@ def resolve_assertions(
     """
     resolved: list[dict] = []
     for spec in semantics.assertions:
-        if spec.expected_source not in EXPECTED_SOURCES:
-            raise ValueError(
-                f"assertion on {spec.output!r} declares expected_source "
-                f"{spec.expected_source!r}; only 'reference' is admissible"
-            )
         reference = None
         if expectations_case:
             reference = (expectations_case.get("outputs") or {}).get(spec.output)
-
-        entry = {
-            "output": spec.output,
-            "check": spec.check,
-        }
-        if spec.check == "non_null_count":
-            entry["min"] = spec.min if spec.min is not None else DEFAULT_COUNT_MIN
-        elif spec.check == "value_range":
-            min_value = spec.min_value
-            max_value = spec.max
-            if min_value is None and reference is not None:
-                min_value = reference.get("min")
-            if max_value is None and reference is not None:
-                max_value = reference.get("max")
-            entry["min_value"] = min_value
-            entry["max"] = max_value
-        elif spec.check == "mean":
-            if reference is None or reference.get("mean") is None:
-                raise ValueError(
-                    f"mean assertion on {spec.output!r} has no reference mean"
-                )
-            entry["expected"] = reference.get("mean")
-            entry["tolerance"] = (
-                spec.tolerance if spec.tolerance is not None else DEFAULT_MEAN_TOLERANCE
-            )
-        elif spec.check == "feature_count":
-            entry["min"] = spec.min if spec.min is not None else DEFAULT_COUNT_MIN
-        elif spec.check == "geometry_type":
-            expected = spec.expected
-            if expected is None and reference is not None:
-                expected = reference.get("geometry")
-            if expected is None:
-                raise ValueError(
-                    f"geometry_type assertion on {spec.output!r} has no expected "
-                    f"geometry"
-                )
-            entry["expected"] = expected
-        elif spec.check == "required_columns":
-            entry["columns"] = list(spec.columns)
-        else:
-            raise ValueError(f"unknown assertion check {spec.check!r}")
-        resolved.append(entry)
+        resolved.append(_resolve_assertion_entry(spec, spec.output, reference))
     return resolved
 
 

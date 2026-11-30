@@ -15,11 +15,12 @@ class GenerationConfig:
     # The pipeline mode is a property of the run, not of a single prompt. The
     # database shape and validation gate read it, so it lives on the generation
     # config where every existing caller already has it.
-    pipeline: str = "legacy"
+    pipeline: str = "manual-kb"
     num_ctx: int = 8192
     manual_context_tokens: int | None = None
-    # ``None`` means "resolve from the pipeline": always True for manual-kb and
-    # planned, and the explicit legacy opt-in (default False) for legacy.
+    # ``None`` means "resolve from the pipeline": always True for the active
+    # modes (no-rag, manual-kb, planned, autonomous), and the explicit legacy
+    # opt-in for historical callers.
     strict_options: bool | None = None
     shortlist_k: int = 12
     planner_model: str | None = None
@@ -51,7 +52,7 @@ class GenerationConfig:
         return int(0.45 * self.num_ctx)
 
     def effective_strict_options(self) -> bool:
-        """Strict closed-enum validation is mandatory in the new modes."""
-        if self.pipeline in ("manual-kb", "planned", "autonomous"):
+        """Strict closed-enum validation is mandatory in the active modes."""
+        if self.pipeline in ("no-rag", "manual-kb", "planned", "autonomous"):
             return True
         return bool(self.strict_options)

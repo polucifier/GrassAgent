@@ -41,6 +41,8 @@ def test_old_keys_still_match_each_other():
 def test_mode_mismatch_is_rejected():
     assert not _key(pipeline="legacy").matches(_key(pipeline="manual-kb"))
     assert not _key(pipeline="manual-kb").matches(_key(pipeline="planned"))
+    assert not _key(pipeline="no-rag").matches(_key(pipeline="manual-kb"))
+    assert not _key(pipeline="no-rag").matches(_key(pipeline="autonomous"))
 
 
 def test_context_and_budget_mismatch_are_rejected():

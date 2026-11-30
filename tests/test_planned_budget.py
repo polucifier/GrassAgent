@@ -132,7 +132,7 @@ def test_semantic_failure_consumes_no_tier():
 
 
 def test_ledger_and_verdicts_recompute_identically_for_each_mode():
-    for mode in ("legacy", "manual-kb", "planned"):
+    for mode in ("legacy", "no-rag", "manual-kb", "planned"):
         semantic = mode != "legacy"
         attempt = Attempt(
             ordinal=1,

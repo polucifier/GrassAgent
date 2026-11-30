@@ -49,7 +49,9 @@ class FakeRetriever:
 
 
 def _generator(provider: FakeProvider) -> GrassCodeGenerator:
-    return GrassCodeGenerator(GenerationConfig(), provider, FakeRetriever())
+    return GrassCodeGenerator(
+        GenerationConfig(pipeline="manual-kb"), provider, FakeRetriever()
+    )
 
 
 def _user_message(provider: FakeProvider) -> str:
@@ -73,8 +75,8 @@ def test_initial_prompt_contains_inventory_block_when_provided():
     assert "Available Rasters: [basins, elevation, lakes]" in user
     assert "Available Vectors: [roadsmajor, streams]" in user
     assert "ONLY maps that exist" in user
-    # Grounding sits between the docs and the task, as in repair prompts.
-    assert user.index("Relevant GRASS tools documentation") < user.index(
+    # Grounding sits between the manual cards and the task.
+    assert user.index("Relevant GRASS tools manual cards") < user.index(
         "### Available Dataset Maps"
     )
     assert user.index("### Available Dataset Maps") < user.index("Task:")

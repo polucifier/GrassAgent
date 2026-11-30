@@ -33,7 +33,12 @@ Rules:
    actual parameter value, not a placeholder.
 8. Coordinate pairs (x,y) and bounding box extents (n,s,e,w) MUST be passed as comma-separated string literals (e.g. "635000,216500" or "0,10,0,10").
 9. For multi-step tasks, chain multiple tool calls sequentially, assigning intermediate raster or vector outputs to variables and passing them as input parameters to subsequent tools.
-10. Output ONLY executable Python code. No conversational text, no explanations, and no markdown fences.
+10. Do not permanently alter the user's computational region. When a task requires changing the extent or cell resolution (for example v.to.rast, interpolation, or matching a target raster's resolution/extent), import grass.script and use its temporary-region context manager around the g.region call so the original region is restored:
+    import grass.script
+    with grass.script.RegionManager():
+        tools.g_region(...)
+    On GRASS 8.5 use RegionManager; do not write `with grass.script.use_temp_region():`, because that helper is not a context manager in this build.
+11. Output ONLY executable Python code. No conversational text, no explanations, and no markdown fences.
 """
 
 
@@ -249,6 +254,11 @@ class GrassCodeGenerator:
             result.code = code
             return result
 
+        if pipeline == "no-rag":
+            return self._generate_no_rag(
+                request, inventory_block=inventory_block
+            )
+
         if pipeline == "autonomous":
             from grass_agent.autonomous import AutonomousPipeline
 
@@ -311,6 +321,47 @@ class GrassCodeGenerator:
         return self._generate_manual_kb(
             request, inventory_block=inventory_block, manual_renderer=manual_renderer
         )
+
+    def _generate_no_rag(
+        self,
+        request: str,
+        inventory_block: str = "",
+    ) -> "PipelineGenerationResult":
+        """Pure zero-documentation baseline: no retrieval, cards, or tools.
+
+        The model sees only the system prompt, the user task, and the dataset
+        map-name inventory. Schema validation still runs in the harness; the
+        retriever is never queried for prompt content.
+        """
+        self.last_request = request
+        self.last_retrieved_docs = []
+        self.last_manual_cards = []
+        grounding = f"{inventory_block}\n\n" if inventory_block.strip() else ""
+        user_message = f"{grounding}Task: {request}\n\nGenerate the Python script:"
+        self.last_system_prompt = SYSTEM_PROMPT
+        self.last_user_message = user_message
+
+        response = self.provider.chat(
+            [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_message},
+            ]
+        )
+        self.last_response = response
+        code = normalize_dotted_calls(extract_python_code(response))
+        self.last_code = code
+        validate_syntax(code)
+        self.api_issues = validate_api(
+            code, self.retriever, strict_options=True, pipeline="no-rag"
+        )
+        stats = getattr(self.provider, "last_stats", None) or {}
+        result = PipelineGenerationResult(
+            code=code,
+            prompt_tokens=int(stats.get("prompt_tokens", 0) or 0),
+            completion_tokens=int(stats.get("completion_tokens", 0) or 0),
+        )
+        self.last_generation_result = result
+        return result
 
     def _generate_manual_kb(
         self,
@@ -519,14 +570,14 @@ def validate_api(
     names a real tool with only valid parameters and all required ones.
 
     Closed-enum and flag validation is gated: it runs when ``strict_options``
-    is true or the pipeline is ``manual-kb``/``planned``/``autonomous``. The
-    default (legacy, strict_options=False) is byte-for-byte the previous
-    behavior.
+    is true or the pipeline is one of the active documented modes. History-only
+    ``legacy`` keeps the previous permissive behavior unless explicitly opted in.
     """
     if strict_options is None:
-        strict = pipeline in ("manual-kb", "planned", "autonomous")
+        strict = pipeline in ("no-rag", "manual-kb", "planned", "autonomous")
     else:
         strict = bool(strict_options) or pipeline in (
+            "no-rag",
             "manual-kb",
             "planned",
             "autonomous",

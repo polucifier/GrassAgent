@@ -87,6 +87,9 @@ class ExecutionResult:
         default_factory=lambda: {"raster": [], "vector": []}
     )
     semantic: SemanticResult | None = None
+    wind_hash_before: str = ""
+    wind_hash_after: str = ""
+    wind_unchanged: bool = True
 
     @property
     def succeeded(self) -> bool:
@@ -350,6 +353,15 @@ class Executor:
             "raster": sorted(discovered.get("raster") or []),
             "vector": sorted(discovered.get("vector") or []),
         }
+        result.wind_hash_before = str(
+            (maps_payload or {}).get("wind_hash_before") or ""
+        )
+        result.wind_hash_after = str(
+            (maps_payload or {}).get("wind_hash_after") or ""
+        )
+        result.wind_unchanged = bool(
+            (maps_payload or {}).get("wind_unchanged", True)
+        )
         if semantic_spec is not None and result.succeeded and not timed_out:
             payload = _read_json(semantic_path)
             if payload is None:

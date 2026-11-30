@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Gate 3 — geospatial semantic validation and stateful healing.
 
-Runs the 10-case semantic pilot by default, or the full 40-case benchmark with
-`--all`. Two metrics are reported side by side: `Pass@Executed` (exit 0 and at
-least one new map) and `Pass@Semantic` (every declared assertion passed).
+Runs the 40-case semantic benchmark by default. `-s/--suite` selects another
+suite (for example the frozen 10-case pilot). Two metrics are reported side by
+side: `Pass@Executed` (exit 0 and at least one new map) and `Pass@Semantic`
+(every declared assertion passed).
 
-    python -m benchmarks.run_gate3                # 10-case pilot
-    python -m benchmarks.run_gate3 --all          # 40 benchmark cases
+    python -m benchmarks.run_gate3
+    python -m benchmarks.run_gate3 -s benchmarks/benchmark_prompts_pilot10.json
     python -m benchmarks.run_gate3 --validate-pilot
     python -m benchmarks.run_gate3 --report-only
 
-Governance: constitution v1.3.0. Generated code still uses `grass.tools`
+Governance: constitution v1.6.0. Generated code still uses `grass.tools`
 exclusively; all inference stays local. The semantic probe is read-only.
 """
 
@@ -55,8 +56,10 @@ from grass_agent.semantic import (  # noqa: E402
     validate_pilot_suite,
 )
 
-DEFAULT_PILOT_SUITE = "benchmarks/benchmark_prompts_pilot10.json"
-DEFAULT_EXPECTATIONS = "benchmarks/pilot_expectations.json"
+DEFAULT_SUITE = "benchmarks/benchmark_prompts_40.json"
+DEFAULT_EXPECTATIONS = "benchmarks/benchmark_expectations_40.json"
+PILOT_SUITE = "benchmarks/benchmark_prompts_pilot10.json"
+PILOT_EXPECTATIONS = "benchmarks/pilot_expectations.json"
 DEFAULT_REPORT_PATH = "benchmarks/gate3_report.md"
 REFERENCE_DIR = REPO_ROOT / "benchmarks" / "pilot_reference"
 
@@ -72,19 +75,20 @@ def build_parser() -> argparse.ArgumentParser:
         "Run the Gate 3 semantic validation and stateful healing harness."
     )
     parser.add_argument(
-        "--all",
-        action="store_true",
-        help="Run both benchmark tiers (40 cases) instead of the pilot",
-    )
-    parser.add_argument(
         "--pilot-suite",
         default=None,
-        help=f"Pilot definition (default {DEFAULT_PILOT_SUITE})",
+        help=(
+            "Legacy alias for -s/--suite; the 40-case semantic benchmark is "
+            f"the default ({DEFAULT_SUITE})"
+        ),
     )
     parser.add_argument(
         "--expectations",
         default=None,
-        help=f"Frozen reference values (default {DEFAULT_EXPECTATIONS})",
+        help=(
+            "Frozen reference values; inferred from the selected suite when "
+            f"omitted (default {DEFAULT_EXPECTATIONS})"
+        ),
     )
     parser.add_argument(
         "--validate-pilot",
@@ -111,6 +115,14 @@ def _resolve(path_value: str | None, default: str) -> Path:
     if not path.is_absolute():
         path = REPO_ROOT / path
     return path
+
+
+def _expectations_for_suite(suite_path: Path, explicit: str | None) -> Path:
+    if explicit:
+        return _resolve(explicit, DEFAULT_EXPECTATIONS)
+    if suite_path.name == Path(PILOT_SUITE).name:
+        return _resolve(PILOT_EXPECTATIONS, PILOT_EXPECTATIONS)
+    return _resolve(DEFAULT_EXPECTATIONS, DEFAULT_EXPECTATIONS)
 
 
 def _sha256(path: Path) -> str:
@@ -202,7 +214,7 @@ def validate_pilot(config: ExecutionConfig, suite_path: Path, expectations_path:
         1 for c in cases for o in c.get("outputs") or [] if o.get("type") == "vector"
     )
 
-    print(f"Pilot: {suite_path.name}")
+    print(f"Suite: {suite_path.name}")
     print(f"Cases: {len(cases)} (tier1={tier1}, tier2={tier2})")
     print(f"Multi-step/mixed: {multi}")
     print(f"Outputs: raster={raster}, vector={vector}")
@@ -212,9 +224,9 @@ def validate_pilot(config: ExecutionConfig, suite_path: Path, expectations_path:
     if violations:
         for violation in violations:
             print(f"VIOLATION: {violation}", file=sys.stderr)
-        print("Pilot validation: FAILED", file=sys.stderr)
+        print("Suite validation: FAILED", file=sys.stderr)
         return EXIT_MISSING_DEPENDENCY
-    print("Pilot validation: OK")
+    print("Suite validation: OK")
     return 0
 
 
@@ -365,9 +377,6 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     # ---- argument conflicts
-    if args.all and args.pilot_suite is not None:
-        print("Error: --all and --pilot-suite are mutually exclusive", file=sys.stderr)
-        return EXIT_ARG
     if args.report_only and args.clean:
         print("Error: --report-only cannot be combined with --clean", file=sys.stderr)
         return EXIT_ARG
@@ -389,10 +398,10 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_ARG
 
     suite_path = _resolve(
-        args.pilot_suite if args.pilot_suite is not None else None,
-        DEFAULT_PILOT_SUITE,
+        args.pilot_suite if args.pilot_suite is not None else args.suite,
+        DEFAULT_SUITE,
     )
-    expectations_path = _resolve(args.expectations, DEFAULT_EXPECTATIONS)
+    expectations_path = _expectations_for_suite(suite_path, args.expectations)
     report_path = _resolve(args.report_path, DEFAULT_REPORT_PATH)
 
     config = run_gate2.resolve_config(args).with_overrides(
@@ -422,11 +431,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.report_only:
         return report_only(config, key, report_path, ablation_dirs=args.ablation_dirs)
 
-    # ---- selected suite(s)
-    if args.all:
-        args.suite = None
-    else:
-        args.suite = str(suite_path)
+    # ---- selected suite
+    args.suite = str(suite_path)
     try:
         cases, suites = run_gate2.load_selected_cases(args)
     except SystemExit as exc:
@@ -460,10 +466,10 @@ def main(argv: list[str] | None = None) -> int:
             )
             return EXIT_MISSING_DEPENDENCY
         try:
-            suite_doc = load_pilot_suite(suite_path) if not args.all else None
+            suite_doc = load_pilot_suite(suite_path)
             expectations = load_expectations(expectations_path)
         except (OSError, ValueError, KeyError) as exc:
-            print(f"ERROR: could not read pilot metadata: {exc}", file=sys.stderr)
+            print(f"ERROR: could not read suite metadata: {exc}", file=sys.stderr)
             return EXIT_MISSING_DEPENDENCY
 
         identity = _environment_identity(
@@ -479,7 +485,7 @@ def main(argv: list[str] | None = None) -> int:
                 "pilot_reviewed": True,
             }
         )
-        if not args.all and suite_doc is not None:
+        if suite_doc is not None:
             violations = validate_pilot_suite(
                 suite_doc,
                 expectations,

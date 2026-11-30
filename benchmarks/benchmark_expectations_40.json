@@ -1,0 +1,391 @@
+{
+  "version": "1.0.0",
+  "generated_at": "2026-11-30T00:00:00+00:00",
+  "generator": "hand-authored structural expectations; pilot-derived references only",
+  "grass_version": "8.5.0",
+  "dataset": {
+    "project": "/home/rhea/grassdata/nc_basic_spm_grass7",
+    "permanent_hash": "7ee9b49d11264d9497dd28358260dd5a7dccf719f2dbbc9a6c4d2b7fcd56630e"
+  },
+  "cases": {
+    "bench_tc_01": {
+      "outputs": {
+        "bench_streams_buffer": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_02": {
+      "outputs": {
+        "bench_slope": {
+          "type": "raster",
+          "n": 2019304,
+          "min": 0.0,
+          "max": 38.6893920898438,
+          "mean": 3.86452240667335
+        },
+        "bench_aspect": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_03": {
+      "outputs": {
+        "bench_imported_roads": {
+          "type": "vector",
+          "geometry": "line"
+        }
+      }
+    },
+    "bench_tc_04": {
+      "outputs": {
+        "bench_region_raster": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_05": {
+      "outputs": {
+        "bench_slope_contours": {
+          "type": "raster",
+          "n": 2019304,
+          "min": 0.0,
+          "max": 38.6893920898438,
+          "mean": 3.86452240667335
+        },
+        "bench_contours": {
+          "type": "vector",
+          "geometry": "line",
+          "feature_count": 122,
+          "columns": [
+            "cat",
+            "level"
+          ]
+        }
+      }
+    },
+    "bench_tc_06": {
+      "outputs": {
+        "bench_streams_buffer_100m": {
+          "type": "vector",
+          "geometry": "area",
+          "feature_count": 272,
+          "columns": []
+        },
+        "bench_streams_buffer_raster": {
+          "type": "raster",
+          "n": 470,
+          "min": 1.0,
+          "max": 1.0,
+          "mean": 1.0
+        }
+      }
+    },
+    "bench_tc_07": {
+      "outputs": {
+        "bench_boundary_buffer": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_08": {
+      "outputs": {
+        "bench_viewshed": {
+          "type": "raster",
+          "n": 810,
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0271604938271605
+        }
+      }
+    },
+    "bench_tc_09": {
+      "outputs": {
+        "bench_elevation_double": {
+          "type": "raster",
+          "n": 810,
+          "min": 115.224952697754,
+          "max": 304.525360107422,
+          "mean": 220.975605585546
+        }
+      }
+    },
+    "bench_tc_10": {
+      "outputs": {
+        "bench_geology_clipped": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_11": {
+      "outputs": {
+        "bench_point_buffers": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_12": {
+      "outputs": {
+        "bench_relief": {
+          "type": "raster",
+          "n": 700,
+          "min": 175.0,
+          "max": 184.0,
+          "mean": 179.255714285714
+        }
+      }
+    },
+    "bench_tc_13": {
+      "outputs": {
+        "bench_high_elevation": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_14": {
+      "outputs": {
+        "bench_roads_clean": {
+          "type": "vector",
+          "geometry": "line"
+        }
+      }
+    },
+    "bench_tc_15": {
+      "outputs": {
+        "bench_geology_area": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_16": {
+      "outputs": {
+        "bench_cost_surface": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_17": {
+      "outputs": {
+        "bench_elevation_smoothed": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_18": {
+      "outputs": {
+        "bench_geology_dissolved": {
+          "type": "vector",
+          "geometry": "area",
+          "feature_count": 1830,
+          "columns": [
+            "cat",
+            "GEO_NAME"
+          ]
+        }
+      }
+    },
+    "bench_tc_19": {
+      "outputs": {
+        "bench_elevation_below_200": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_20": {
+      "outputs": {
+        "bench_landuse_reclass": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_21": {
+      "outputs": {
+        "bench_lakes_polygons": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_22": {
+      "outputs": {
+        "bench_named_roads": {
+          "type": "vector",
+          "geometry": "line"
+        }
+      }
+    },
+    "bench_tc_23": {
+      "outputs": {
+        "bench_flow_direction": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_24": {
+      "outputs": {
+        "bench_lakes_mask": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_25": {
+      "outputs": {
+        "bench_geology_copy": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_26": {
+      "outputs": {
+        "bench_accumulation": {
+          "type": "raster"
+        },
+        "bench_streams_raster": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_27": {
+      "outputs": {
+        "bench_basin": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_28": {
+      "outputs": {
+        "bench_geology_metrics": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_29": {
+      "outputs": {
+        "bench_school_buffers": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_30": {
+      "outputs": {
+        "bench_named_geology": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_31": {
+      "outputs": {
+        "bench_hospitals_hull": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_32": {
+      "outputs": {
+        "bench_steep_slope": {
+          "type": "raster",
+          "n": 2019304,
+          "min": 0.0,
+          "max": 38.6893920898438,
+          "mean": 3.86452240667335
+        },
+        "bench_steep": {
+          "type": "vector",
+          "geometry": "area",
+          "feature_count": 1,
+          "columns": [
+            "cat",
+            "value"
+          ]
+        }
+      }
+    },
+    "bench_tc_33": {
+      "outputs": {
+        "bench_hospitals_raster": {
+          "type": "raster",
+          "n": 157,
+          "min": 1.0,
+          "max": 1.0,
+          "mean": 1.0
+        },
+        "bench_distance": {
+          "type": "raster",
+          "n": 1010600,
+          "min": 0.0,
+          "max": 161505.417865779,
+          "mean": 40470.4763760589
+        }
+      }
+    },
+    "bench_tc_34": {
+      "outputs": {
+        "bench_geology_elevation": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    },
+    "bench_tc_35": {
+      "outputs": {
+        "bench_interpolated_elevation": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_36": {
+      "outputs": {
+        "bench_north_facing": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_37": {
+      "outputs": {
+        "bench_profile_curvature": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_38": {
+      "outputs": {
+        "bench_schools_distance": {
+          "type": "vector",
+          "geometry": "point"
+        }
+      }
+    },
+    "bench_tc_39": {
+      "outputs": {
+        "bench_lake_buffer": {
+          "type": "vector",
+          "geometry": "area"
+        },
+        "bench_lake_buffer_raster": {
+          "type": "raster"
+        }
+      }
+    },
+    "bench_tc_40": {
+      "outputs": {
+        "bench_lake_clumps": {
+          "type": "raster"
+        },
+        "bench_lake_clump_polygons": {
+          "type": "vector",
+          "geometry": "area"
+        }
+      }
+    }
+  }
+}

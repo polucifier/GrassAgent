@@ -118,6 +118,63 @@ def test_parse_v_info_columns_takes_the_last_field():
     assert parse_v_info_columns(text) == ["cat", "GEO_NAME", "AREA"]
 
 
+def _any_of_spec():
+    return {
+        "schema_version": 1,
+        "case_id": "bench_tc_14",
+        "outputs": [{"name": "bench_roads_clean", "type": "vector"}],
+        "assertions": [
+            {
+                "output": "bench_roads_clean",
+                "check": "any_of",
+                "any_of": [
+                    {
+                        "check": "required_columns",
+                        "columns": ["cat", "ROAD_NAME"],
+                    },
+                    {"check": "required_columns", "columns": ["cat", "STNAME"]},
+                ],
+            }
+        ],
+    }
+
+
+def _vector_responses(columns):
+    return {
+        "v.info -t map=bench_roads_clean": (
+            "nodes=0\npoints=0\nlines=5\nboundaries=0\ncentroids=0\n"
+            "areas=0\nislands=0\nprimitives=5\n"
+        ),
+        "v.info -c map=bench_roads_clean": columns,
+    }
+
+
+def test_any_of_passes_on_a_matching_alternative():
+    spec = _any_of_spec()
+    result = evaluate_probe(
+        spec,
+        {"vector": ["bench_roads_clean"], "raster": []},
+        runner=FakeRunner(_vector_responses("INTEGER|cat\nCHARACTER|STNAME\n")),
+    )
+    assertion = result["outputs"][0]["assertions"][0]
+    assert assertion["check"] == "any_of"
+    assert assertion["passed"] is True
+    assert result["passed"] is True
+
+
+def test_any_of_fails_when_no_alternative_matches():
+    spec = _any_of_spec()
+    result = evaluate_probe(
+        spec,
+        {"vector": ["bench_roads_clean"], "raster": []},
+        runner=FakeRunner(_vector_responses("INTEGER|cat\nCHARACTER|OTHER\n")),
+    )
+    assertion = result["outputs"][0]["assertions"][0]
+    assert assertion["passed"] is False
+    assert result["passed"] is False
+
+
+
 def test_parse_map_list_is_sorted_and_ignores_blank_lines():
     assert parse_map_list("b\n\n a \n") == ["a", "b"]
 

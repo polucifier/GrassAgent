@@ -57,16 +57,22 @@ def test_every_contracted_flag_is_accepted():
 
 
 def test_removed_flags_are_gone():
-    """`--keep-scratch` and `--fail-fast` were deliberately pruned.
+    """Obsolete Gate 1/2 flags are deliberately pruned.
 
     Keeping scratch directories would weaken SC-004's zero-leftover guarantee,
-    and stopping early would leave a partial report. See contracts/cli.md
+    stopping early would leave a partial report, and ``--strict-options``
+    belonged to the retired legacy pipeline. See contracts/cli.md
     Non-requirements.
     """
     parser = run_gate2.build_parser()
-    for removed in ("--keep-scratch", "--fail-fast"):
+    for removed in ("--keep-scratch", "--fail-fast", "--strict-options"):
         with pytest.raises(SystemExit):
             parser.parse_args([removed])
+
+
+def test_deprecated_runner_aliases_are_gone():
+    assert not (REPO_ROOT / "benchmarks" / "run_eval.py").exists()
+    assert not (REPO_ROOT / "benchmarks" / "run_execution.py").exists()
 
 
 # --------------------------------------------------------------------------

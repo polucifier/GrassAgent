@@ -77,6 +77,18 @@ def test_optional_prose_omissions_are_named():
     assert "[omitted: DESCRIPTION]" in card.rendered
 
 
+def test_stringio_parameter_gets_the_generic_api_note():
+    card = build_card(_record("r.reclass"))
+    rules = next(parameter for parameter in card.parameters if parameter.name == "rules")
+    assert "io.StringIO" in rules.type
+    assert (
+        "Python API note: pass a path to a temporary rules file or an "
+        "io.StringIO(...) object; do not pass inline rule text as a string."
+        in rules.description
+    )
+    assert card.rendered.count("Python API note:") == 1
+
+
 def test_same_tool_is_rendered_once():
     records = _records()
     rendered = render_manual_cards(records + records, budget=3686)

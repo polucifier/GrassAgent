@@ -35,12 +35,17 @@ def test_autonomous_is_a_valid_pipeline_and_strict_by_default():
     assert GenerationConfig(pipeline="autonomous").effective_strict_options() is True
 
 
-def test_legacy_remains_the_default_with_unchanged_behaviour():
+def test_manual_kb_is_the_default_active_pipeline():
     config = _resolved()
-    assert config.pipeline == "legacy"
+    assert config.pipeline == "manual-kb"
     assert config.config_errors() == []
-    assert config.effective_strict_options() is False
-    assert GenerationConfig().effective_strict_options() is False
+    assert config.effective_strict_options() is True
+    assert GenerationConfig().effective_strict_options() is True
+
+
+def test_legacy_is_rejected_as_an_active_pipeline():
+    config = _resolved("--pipeline", "legacy")
+    assert config.config_errors()
 
 
 @pytest.mark.parametrize("value", ["0", "13", "-1"])
@@ -60,10 +65,9 @@ def test_tool_timeout_must_be_positive():
     assert ExecutionConfig(tool_timeout_s=15).config_errors() == []
 
 
-def test_strict_options_is_rejected_with_autonomous():
-    assert (
-        run_gate2.main(["--pipeline", "autonomous", "--strict-options"]) == 2
-    )
+def test_strict_options_flag_is_gone():
+    with pytest.raises(SystemExit):
+        run_gate2.build_parser().parse_args(["--strict-options"])
 
 
 def test_autonomous_accepts_and_ignores_planner_model():

@@ -110,12 +110,18 @@ def test_gate2_parser_defaults_are_unchanged():
 # --------------------------------------------------------------------------
 
 
-def test_all_conflicts_with_pilot_suite(capsys):
-    code = run_gate3.main(
-        ["--all", "--pilot-suite", "benchmarks/benchmark_prompts_pilot10.json"]
-    )
-    assert code == EXIT_ARG
-    assert "mutually exclusive" in capsys.readouterr().err
+def test_default_suite_is_the_40_case_benchmark():
+    from benchmarks.run_gate3 import DEFAULT_SUITE
+
+    assert DEFAULT_SUITE.endswith("benchmark_prompts_40.json")
+    args = _gate3()
+    assert args.pilot_suite is None
+    assert args.suite is None
+
+
+def test_removed_all_flag_is_gone():
+    with pytest.raises(SystemExit):
+        _gate3("--all")
 
 
 def test_report_only_conflicts_with_clean(capsys):
@@ -132,14 +138,14 @@ def test_validate_pilot_wins_over_execution_flags(monkeypatch):
         return 0
 
     monkeypatch.setattr(run_gate3, "validate_pilot", fake_validate)
-    code = run_gate3.main(["--validate-pilot", "--clean", "--all"])
+    code = run_gate3.main(["--validate-pilot", "--clean"])
     assert code == 0
     assert called.get("hit") is True
 
 
 def test_case_filter_applies_within_the_selected_pilot():
     args = run_gate3.build_parser().parse_args(
-        ["-k", "pilot_tc_05", "--pilot-suite",
+        ["-k", "pilot_tc_05", "-s",
          "benchmarks/benchmark_prompts_pilot10.json"]
     )
     args.suite = "benchmarks/benchmark_prompts_pilot10.json"
@@ -148,11 +154,14 @@ def test_case_filter_applies_within_the_selected_pilot():
     assert suites == ["benchmark_prompts_pilot10.json"]
 
 
-def test_case_filter_applies_within_all_40(monkeypatch):
-    args = run_gate3.build_parser().parse_args(["-k", "tc_01,tc_11", "--all"])
-    args.suite = None
+def test_case_filter_applies_within_the_40_case_suite():
+    args = run_gate3.build_parser().parse_args(
+        ["-k", "bench_tc_01,bench_tc_11", "-s",
+         "benchmarks/benchmark_prompts_40.json"]
+    )
+    args.suite = "benchmarks/benchmark_prompts_40.json"
     cases, _ = run_gate2.load_selected_cases(args)
-    assert [c["id"] for c in cases] == ["tc_01", "tc_11"]
+    assert [c["id"] for c in cases] == ["bench_tc_01", "bench_tc_11"]
 
 
 # --------------------------------------------------------------------------
@@ -182,6 +191,6 @@ def _patch_preflight(monkeypatch, name, detail="unavailable"):
 )
 def test_preflight_failure_exits_3_naming_the_dependency(monkeypatch, capsys, name):
     _patch_preflight(monkeypatch, name)
-    code = run_gate3.main(["-k", "pilot_tc_01", "--no-semantic"])
+    code = run_gate3.main(["-k", "bench_tc_01", "--no-semantic"])
     assert code == EXIT_MISSING_DEPENDENCY
     assert name in capsys.readouterr().err

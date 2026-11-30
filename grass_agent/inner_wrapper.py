@@ -35,11 +35,13 @@ Also note: `faulthandler.register(11, ...)` does not work -- it raises
 fork gives a programmatic signal number.
 """
 
+import hashlib
 import json
 import os
 import signal
 import subprocess
 import sys
+from pathlib import Path
 
 
 def _env_int(name, default):
@@ -72,6 +74,50 @@ def _snapshot_maps(timeout_s):
     return snapshot, None
 
 
+def wind_sha256(path):
+    """SHA-256 of a WIND file, or '' when it cannot be read."""
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _wind_path(timeout_s):
+    """Resolve the active scratch mapset's WIND file without importing GRASS."""
+    try:
+        completed = subprocess.run(
+            ["g.gisenv"],
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if completed.returncode != 0:
+        return None
+    values = {}
+    for line in (completed.stdout or "").splitlines():
+        if "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        values[key.strip()] = (
+            value.strip().rstrip(";").strip().strip('"').strip("'")
+        )
+    gisdbase = values.get("GISDBASE")
+    location = values.get("LOCATION_NAME")
+    mapset = values.get("MAPSET")
+    if not (gisdbase and location and mapset):
+        return None
+    return os.path.join(gisdbase, location, mapset, "WIND")
+
+
+def _wind_hash(timeout_s):
+    path = _wind_path(timeout_s)
+    if not path or not os.path.isfile(path):
+        return ""
+    return wind_sha256(path)
+
+
 def _new_maps(before, after):
     return {
         kind: sorted(set(after.get(kind) or []) - set(before.get(kind) or []))
@@ -89,7 +135,7 @@ def _write_json(path, payload):
     os.replace(tmp, path)
 
 
-def _probe(spec_path, before, after, maps_out, semantic_out, case_id):
+def _probe(spec_path, before, after, maps_out, semantic_out, case_id, maps_extra=None):
     """Run the read-only probe; never let a probe problem mask the child."""
     with open(spec_path, encoding="utf-8") as handle:
         spec = json.load(handle)
@@ -104,6 +150,7 @@ def _probe(spec_path, before, after, maps_out, semantic_out, case_id):
         after,
         maps_out=maps_out,
         semantic_out=semantic_out,
+        maps_extra=maps_extra,
     )
 
 
@@ -122,6 +169,7 @@ def main() -> int:
     snapshot_timeout = _env_int("GRASS_AGENT_SNAPSHOT_TIMEOUT", 30)
 
     before, snapshot_error = _snapshot_maps(snapshot_timeout)
+    wind_before = _wind_hash(snapshot_timeout)
 
     pid = os.fork()
     if pid == 0:
@@ -136,6 +184,15 @@ def main() -> int:
 
     # Parent: outlives any crash in the child.
     _, raw_status = os.waitpid(pid, 0)
+    wind_after = _wind_hash(snapshot_timeout)
+    wind_unchanged = bool(wind_before and wind_after and wind_before == wind_after)
+    if not wind_before and not wind_after:
+        wind_unchanged = True
+    wind = {
+        "wind_hash_before": wind_before,
+        "wind_hash_after": wind_after,
+        "wind_unchanged": wind_unchanged,
+    }
 
     result = {"returncode": None, "status": "unknown", "signal": None, "signal_name": None}
     if os.WIFSIGNALED(raw_status):
@@ -178,6 +235,7 @@ def main() -> int:
                     },
                     "new_maps": discovered,
                     "error": maps_error,
+                    **wind,
                 },
             )
         except OSError:
@@ -186,7 +244,8 @@ def main() -> int:
     if exited_ok and semantic_spec:
         try:
             _probe(
-                semantic_spec, before, after, maps_out, semantic_out, case_id
+                semantic_spec, before, after, maps_out, semantic_out, case_id,
+                maps_extra=wind,
             )
         except BaseException:  # noqa: BLE001 - a probe fault is a semantic failure
             if semantic_out:

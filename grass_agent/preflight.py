@@ -171,10 +171,10 @@ _REQUIRED_META_KEYS = ("source", "built_at", "content_hash", "gisbase")
 def check_knowledge_db(config: ExecutionConfig, pipeline: str | None = None) -> Path:
     """Confirm the tool knowledge base is readable and non-empty (FR-001).
 
-    In ``manual-kb``/``planned``/``autonomous`` the Feature 004 schema, a
-    matching GRASS version, and the required provenance keys are mandatory.
-    ``legacy`` keeps accepting an old six-column DB and performs no new
-    validation.
+    In ``no-rag``/``manual-kb``/``planned``/``autonomous`` the Feature 004
+    schema, a matching GRASS version, and the required provenance keys are
+    mandatory. ``legacy`` keeps accepting an old six-column DB and performs no
+    new validation; it exists only for historical artifacts.
     """
     pipeline = pipeline if pipeline is not None else getattr(config, "pipeline", "legacy")
     db_path = Path(config.knowledge_db)
@@ -205,7 +205,7 @@ def check_knowledge_db(config: ExecutionConfig, pipeline: str | None = None) -> 
     if count == 0:
         raise MissingDependency("knowledge base", f"{db_path} contains no tools")
 
-    if pipeline in ("manual-kb", "planned", "autonomous"):
+    if pipeline in ("no-rag", "manual-kb", "planned", "autonomous"):
         if not has_meta_table:
             raise MissingDependency(
                 "knowledge base schema",
@@ -217,7 +217,7 @@ def check_knowledge_db(config: ExecutionConfig, pipeline: str | None = None) -> 
             raise MissingDependency(
                 "knowledge base schema",
                 f"{db_path} schema_version is {version or 'missing'}; "
-                "manual-kb/planned/autonomous require schema_version 2",
+                "no-rag/manual-kb/planned/autonomous require schema_version 2",
                 REBUILD_HINT,
             )
         missing = [key for key in _REQUIRED_META_KEYS if not str(meta.get(key, "")).strip()]

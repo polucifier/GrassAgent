@@ -305,9 +305,9 @@ Run all three from the repository root. The `python -m` form is canonical for th
 | Ad-hoc custom prompt | `python generate.py "prompt"` | Generates one script for an arbitrary request | `generated/<slug>.py`, or stdout with `--print` |
 | Gate 1 — static evaluation | `python -m benchmarks.run_gate1` | Generates every benchmark case and applies AST/API/zero-chat validation | `benchmarks/output/` |
 | Gate 2 — runtime execution | `python -m benchmarks.run_gate2` | Executes every case in headless GRASS and repairs failures within `--max-retries` | `benchmarks/output_execution/`, `benchmarks/execution_report.md` |
-| Gate 3 — semantic validation | `python -m benchmarks.run_gate3` | Runs the semantic pilot (or `--all`) with stateful healing and ablation reporting | `benchmarks/output_execution/`, `benchmarks/gate3_report.md` |
+| Gate 3 — semantic validation | `python -m benchmarks.run_gate3` | Runs the 40-case semantic benchmark by default (use `-s` for the pilot) with stateful healing and ablation reporting | `benchmarks/output_execution/`, `benchmarks/gate3_report.md` |
 
-All commands assume the virtualenv is active; from an unactivated checkout use `.venv/bin/python`. Direct invocation (`python benchmarks/run_gate1.py`, `python benchmarks/run_gate2.py`) also works. The old `benchmarks/run_eval.py` and `benchmarks/run_execution.py` names remain as deprecated wrappers that print a warning and forward to the new modules.
+All commands assume the virtualenv is active; from an unactivated checkout use `.venv/bin/python`. Direct invocation (`python benchmarks/run_gate1.py`, `python benchmarks/run_gate2.py`) also works. The deprecated `benchmarks/run_eval.py` and `benchmarks/run_execution.py` aliases have been removed.
 
 ### Single-query generation
 
@@ -360,46 +360,52 @@ Per-case artifacts are written to `benchmarks/output_execution/` (gitignored); t
 
 ### Pipeline modes (Feature 004)
 
-`--pipeline` selects how generation is grounded. `legacy` remains the default and is behaviorally unchanged.
+`--pipeline` selects how generation is grounded. `manual-kb` is the default.
+`legacy` is no longer an active mode; it is retained only so historical
+`case_result.json` artifacts remain loadable.
 
 | Mode | Grounding |
 |---|---|
-| `legacy` | Existing top-k retrieval + `format_context()` |
+| `no-rag` | Pure zero-documentation baseline: system prompt, task, and dataset map names only |
 | `manual-kb` | Retrieval + budgeted local-manual cards (flags, parameters, closed enums, top-3 NOTES) |
 | `planned` | Up-to-12-module shortlist → validated JSON plan → per-step manual cards + alternatives |
+| `autonomous` | Bounded read-only ReAct inspection before synthesis |
 
 ```bash
+# Pure zero-documentation baseline
+.venv/bin/python -m benchmarks.run_gate3 --pipeline no-rag \
+  --model qwen2.5-coder:7b -k bench_tc_08,bench_tc_14,bench_tc_32
+
 # Step A MVP
 .venv/bin/python -m benchmarks.run_gate3 --pipeline manual-kb \
-  --model qwen2.5-coder:7b --num-ctx 8192 -k pilot_tc_08,pilot_tc_14,pilot_tc_32
+  --model qwen2.5-coder:7b --num-ctx 8192 -k bench_tc_08,bench_tc_14,bench_tc_32
 
 # Step B
 .venv/bin/python -m benchmarks.run_gate3 --pipeline planned \
-  --model qwen2.5-coder:7b --planner-timeout 60 -k pilot_tc_32,pilot_tc_33
+  --model qwen2.5-coder:7b --planner-timeout 60 -k bench_tc_32,bench_tc_33
 ```
 
 Shared flags:
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--pipeline` | `legacy` | `legacy`, `manual-kb`, or `planned` |
+| `--pipeline` | `manual-kb` | `no-rag`, `manual-kb`, `planned`, or `autonomous` |
 | `--num-ctx` | `8192` | Context used for the manual budget; `16384` is the explicit opt-in |
 | `--manual-context-tokens` | `int(0.45 * num_ctx)` | Global documentation budget (3686 at 8K, 7372 at 16K) |
-| `--strict-options` | off | Legacy-only opt-in; rejected (exit 2) with `manual-kb`/`planned`, where strict enum checks are always on |
 | `--planner-model` | synthesis model | Validated only in `planned`; an unapproved value exits 2 before inference |
 | `--planner-timeout` | `60` | Planner timeout in seconds; a timeout is treated as an invalid plan |
 | `--ablation-dirs` | none | With `--report-only`, render a per-mode ablation from each directory's `run_summary.json` |
 
-Environment equivalents are `GRASS_PIPELINE`, `GRASS_NUM_CTX`, `GRASS_MANUAL_CONTEXT_TOKENS`, `GRASS_STRICT_OPTIONS`, and `GRASS_PLANNER_TIMEOUT` (CLI > env > default).
+Environment equivalents are `GRASS_PIPELINE`, `GRASS_NUM_CTX`, `GRASS_MANUAL_CONTEXT_TOKENS`, and `GRASS_PLANNER_TIMEOUT` (CLI > env > default).
 
 ```bash
 # Combined per-mode ablation without inference, GRASS, or network
 .venv/bin/python -m benchmarks.run_gate3 --report-only \
-  --ablation-dirs benchmarks/output_legacy,benchmarks/output_manual_kb,benchmarks/output_planned \
+  --ablation-dirs benchmarks/output_no_rag,benchmarks/output_manual_kb,benchmarks/output_planned,benchmarks/output_autonomous \
   --report-path benchmarks/gate3_ablation.md
 ```
 
-Distribution policy: commit `data/grass_knowledge.db` only when it is at most 50 MB. Otherwise generate it during setup and commit the build report/checksums. Pre-flight verifies `db_meta` schema, GRASS version, and provenance (`source`, `built_at`, `content_hash`, `gisbase`) in the new modes; `legacy` still accepts an old DB.
+Distribution policy: commit `data/grass_knowledge.db` only when it is at most 50 MB. Otherwise generate it during setup and commit the build report/checksums. Pre-flight verifies `db_meta` schema, GRASS version, and provenance (`source`, `built_at`, `content_hash`, `gisbase`) in every active mode.
 
 GPU pilot evidence at 14B/32B (2026-11-23) is recorded in
 [`benchmarks/feature004_pilot_report.md`](benchmarks/feature004_pilot_report.md),
@@ -466,8 +472,7 @@ grass-agent/
 ├── benchmarks/
 │   ├── run_gate1.py                  Gate 1 static evaluation runner
 │   ├── run_gate2.py                  Gate 2 execution + self-healing harness
-│   ├── run_eval.py                   Deprecated alias for run_gate1.py
-│   ├── run_execution.py              Deprecated alias for run_gate2.py
+│   ├── run_gate3.py                  Gate 3 semantic benchmark runner
 │   ├── execution_report.md           Gate 2 aggregate report (tracked)
 │   ├── leakage_report.md             Benchmark contamination audit
 │   ├── benchmark_prompts_tier1.json  10-case smoke suite

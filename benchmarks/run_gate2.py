@@ -143,7 +143,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--pipeline",
         default=None,
-        help="Pipeline mode: legacy (default), manual-kb, planned, or autonomous",
+        help=(
+            "Pipeline mode: no-rag, manual-kb (default), planned, or autonomous"
+        ),
     )
     parser.add_argument(
         "--num-ctx", type=int, default=None, help="Model context used for the manual budget (default 8192)"
@@ -153,12 +155,6 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Explicit documentation budget; default int(0.45 * num_ctx)",
-    )
-    parser.add_argument(
-        "--strict-options",
-        action="store_true",
-        default=None,
-        help="Legacy-only opt-in for strict closed-enum validation",
     )
     parser.add_argument(
         "--planner-model",
@@ -212,7 +208,6 @@ def resolve_config(args: argparse.Namespace) -> ExecutionConfig:
         pipeline=getattr(args, "pipeline", None),
         num_ctx=getattr(args, "num_ctx", None),
         manual_context_tokens=getattr(args, "manual_context_tokens", None),
-        strict_options=getattr(args, "strict_options", None),
         planner_model=getattr(args, "planner_model", None),
         planner_timeout=getattr(args, "planner_timeout", None),
         max_tool_calls=getattr(args, "max_tool_calls", None),
@@ -532,7 +527,7 @@ def run_case(
             desired_swap = None
             swap_candidates: list[str] = []
             failure_tool = previous_failing_tool
-            if config.pipeline != "legacy" and failure_tool:
+            if config.pipeline in ("manual-kb", "planned", "autonomous") and failure_tool:
                 count = tool_failure_counts.get(failure_tool, 0)
                 if count == 1:
                     pivot = True
@@ -817,6 +812,14 @@ def run_case(
             "raster": sorted((execution.new_maps or {}).get("raster") or []),
             "vector": sorted((execution.new_maps or {}).get("vector") or []),
         }
+        attempt.wind_hash_before = getattr(execution, "wind_hash_before", "")
+        attempt.wind_hash_after = getattr(execution, "wind_hash_after", "")
+        attempt.wind_unchanged = bool(
+            getattr(execution, "wind_unchanged", True)
+        )
+        result.wind_hash_before = attempt.wind_hash_before
+        result.wind_hash_after = attempt.wind_hash_after
+        result.wind_unchanged = attempt.wind_unchanged
         attempt.latency_s = time.monotonic() - started
         pivot = False
 
@@ -898,7 +901,11 @@ def run_case(
             previous_failing_tool = None
             previous_failure_mode = None
         else:
-            previous_error = execution.error_excerpt or execution.stderr[-400:]
+            previous_error = (
+                execution.stderr.strip()
+                if config.pipeline == "no-rag" and execution.stderr.strip()
+                else (execution.error_excerpt or execution.stderr[-400:])
+            )
             previous_failing_tool = execution.failing_tool
             previous_failure_mode = attempt.failure_mode
         next_tier = BUDGET_RUNTIME
@@ -1461,6 +1468,8 @@ def execute_suite(
             "resumed": reused_any,
             "permanent_hash_before": permanent_before,
             "permanent_hash_after": permanent_after,
+            "wind_checked": summary.wind_checked,
+            "wind_mutations": summary.wind_mutations,
             "leaked_scratch_dirs": summary.leaked_scratch_dirs,
             **(extra_meta or {}),
         },
@@ -1507,13 +1516,6 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_ARG
 
     config = resolve_config(args)
-    if getattr(args, "strict_options", None) and config.pipeline != "legacy":
-        print(
-            "Error: --strict-options is a legacy-only opt-in and cannot be "
-            f"combined with --pipeline {config.pipeline}",
-            file=sys.stderr,
-        )
-        return EXIT_ARG
     errors = config.config_errors()
     if errors:
         for error in errors:

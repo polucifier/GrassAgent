@@ -127,6 +127,11 @@ class Attempt:
     react_prompt_tokens: int = 0
     react_completion_tokens: int = 0
 
+    # ---- WIND audit (additive; old records default to unknown/unchanged)
+    wind_hash_before: str = ""
+    wind_hash_after: str = ""
+    wind_unchanged: bool = True
+
     @property
     def succeeded(self) -> bool:
         return self.outcome == OUTCOME_EXECUTED_OK
@@ -253,6 +258,11 @@ class CaseResult:
     # reported as "semantic not evaluated" (FR‑009f).
     semantic_declared: bool = False
 
+    # ---- WIND audit mirror of the most recent executed attempt
+    wind_hash_before: str = ""
+    wind_hash_after: str = ""
+    wind_unchanged: bool = True
+
     # ------------------------------------------------------------ derived
 
     @property
@@ -340,6 +350,9 @@ class CaseResult:
             budget_ledger=ledger,
             harness_version=harness,
             semantic_declared=payload.get("semantic_declared", False),
+            wind_hash_before=payload.get("wind_hash_before", ""),
+            wind_hash_after=payload.get("wind_hash_after", ""),
+            wind_unchanged=bool(payload.get("wind_unchanged", True)),
         )
         if legacy:
             result.semantic_evaluated = any(a.semantic_evaluated for a in result.attempts)
@@ -532,7 +545,13 @@ def _check_pipeline_invariants(result: CaseResult) -> None:
     if run_pipeline == "legacy" and all(a.pipeline == "legacy" for a in attempts):
         return
 
-    if run_pipeline not in ("legacy", "manual-kb", "planned", "autonomous"):
+    if run_pipeline not in (
+        "legacy",
+        "no-rag",
+        "manual-kb",
+        "planned",
+        "autonomous",
+    ):
         raise ResultValidationError(
             f"P7: invalid pipeline {run_pipeline!r} on the run"
         )
@@ -601,6 +620,7 @@ def _check_pipeline_invariants(result: CaseResult) -> None:
             )
         if attempt.planned_tools and run_pipeline in (
             "legacy",
+            "no-rag",
             "manual-kb",
             "autonomous",
         ):

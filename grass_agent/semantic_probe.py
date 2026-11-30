@@ -229,6 +229,8 @@ def _fail_results(
 
 def _expected_for(assertion: dict):
     check = assertion.get("check")
+    if check == "any_of":
+        return [_expected_for(alt) for alt in assertion.get("any_of") or []]
     if check == "value_range":
         return [assertion.get("min_value"), assertion.get("max")]
     if check in ("mean", "geometry_type"):
@@ -247,6 +249,32 @@ def _evaluate_assertion(assertion: dict, observed: dict) -> dict:
     passed = False
     detail = ""
     expected = _expected_for(assertion)
+
+    if check == "any_of":
+        alternatives = list(assertion.get("any_of") or [])
+        evaluated = [
+            _evaluate_assertion(alternative, observed)
+            for alternative in alternatives
+        ]
+        passed = any(result.get("passed", False) for result in evaluated)
+        details = [
+            f"alternative {index}: {result.get('detail', '')}"
+            for index, result in enumerate(evaluated, start=1)
+        ]
+        return {
+            "output": assertion.get("output", ""),
+            "check": check,
+            "expected": expected,
+            "observed": [result.get("observed") for result in evaluated],
+            "tolerance": assertion.get("tolerance"),
+            "passed": bool(passed),
+            "detail": (
+                "any_of satisfied: " + "; ".join(details)
+                if passed
+                else "no any_of alternative satisfied: " + "; ".join(details)
+            ),
+            "query": "",
+        }
 
     if check == "non_null_count":
         minimum = assertion.get("min", 1)
@@ -556,6 +584,7 @@ def run_probe(
     maps_out: Path | str | None = None,
     semantic_out: Path | str | None = None,
     clock=time.monotonic,
+    maps_extra: dict | None = None,
 ) -> dict:
     """Evaluate the spec and atomically persist maps.json / semantic.json."""
     discovered = new_maps(maps_before, maps_after)
@@ -575,6 +604,7 @@ def run_probe(
                 },
                 "new_maps": discovered,
                 "error": None,
+                **(maps_extra or {}),
             },
         )
     semantic = evaluate_probe(spec, maps_after, runner=runner, clock=clock)

@@ -125,6 +125,20 @@ def test_expected_source_must_be_reference():
     assert any("only 'reference' is admissible" in v for v in violations)
 
 
+def test_any_of_requires_a_non_empty_alternative_list():
+    case = _case(
+        assertions=[
+            {
+                "output": "pilot_streams_buffer",
+                "check": "any_of",
+                "any_of": [],
+            }
+        ]
+    )
+    violations = validate_pilot_suite(_suite(case))
+    assert any("must declare a non-empty list" in v for v in violations)
+
+
 def test_non_pilot_case_declares_no_semantics():
     """A normal 40-case benchmark entry has no outputs/assertions."""
     raw = {

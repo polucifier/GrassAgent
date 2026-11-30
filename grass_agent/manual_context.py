@@ -23,6 +23,11 @@ TARGET_MIN_TOKENS = 250
 TARGET_MAX_TOKENS = 600
 DEFAULT_MANUAL_BUDGET_FRACTION = 0.45
 
+STRINGIO_API_NOTE = (
+    "Python API note: pass a path to a temporary rules file or an "
+    "io.StringIO(...) object; do not pass inline rule text as a string."
+)
+
 _CONSTRAINT_KEYWORDS = (
     "integer",
     "float",
@@ -233,14 +238,22 @@ def _parameter_cards(record) -> list[ParameterCard]:
         if name in SYNTHETIC_PARAMS:
             continue
         info = info or {}
+        param_type = str(info.get("type", ""))
+        description = str(info.get("description", ""))
+        if "io.stringio" in param_type.lower() and STRINGIO_API_NOTE not in description:
+            description = (
+                f"{description} {STRINGIO_API_NOTE}".strip()
+                if description
+                else STRINGIO_API_NOTE
+            )
         cards.append(
             ParameterCard(
                 name=name,
-                type=str(info.get("type", "")),
+                type=param_type,
                 required=bool(info.get("required", False)),
                 default=info.get("default"),
                 options=_options_for(record, name),
-                description=str(info.get("description", "")),
+                description=description,
             )
         )
     # Required-first, then declaration order, so the card reads predictably.
