@@ -25,6 +25,12 @@ class GenerationConfig:
     planner_model: str | None = None
     planner_timeout: int = 60
 
+    # ---- Feature 005 additive fields (defaults preserve legacy behavior) ----
+    # Per-attempt read-only ReAct tool-call ceiling and layer-inspection
+    # subprocess timeout. Appended last so positional construction is unchanged.
+    max_tool_calls: int = 6
+    tool_timeout_s: int = 15
+
     @classmethod
     def from_env(cls) -> "GenerationConfig":
         return cls(
@@ -34,6 +40,8 @@ class GenerationConfig:
             rag_db_path=os.environ.get("GRASS_RAG_DB", "data/grass_knowledge.db"),
             rag_top_k=int(os.environ.get("GRASS_RAG_TOP_K", os.environ.get("RAG_TOP_K", "5"))),
             output_dir=os.environ.get("GRASS_OUTPUT_DIR", "generated"),
+            max_tool_calls=int(os.environ.get("GRASS_MAX_TOOL_CALLS", "6")),
+            tool_timeout_s=int(os.environ.get("GRASS_TOOL_TIMEOUT", "15")),
         )
 
     def resolve_manual_budget(self) -> int:
@@ -44,6 +52,6 @@ class GenerationConfig:
 
     def effective_strict_options(self) -> bool:
         """Strict closed-enum validation is mandatory in the new modes."""
-        if self.pipeline in ("manual-kb", "planned"):
+        if self.pipeline in ("manual-kb", "planned", "autonomous"):
             return True
         return bool(self.strict_options)

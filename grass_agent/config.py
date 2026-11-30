@@ -23,7 +23,13 @@ NC_PROJECT_NAMES = ("nc_basic_spm_grass8", "nc_spm_08_grass7")
 PIPELINE_LEGACY = "legacy"
 PIPELINE_MANUAL_KB = "manual-kb"
 PIPELINE_PLANNED = "planned"
-PIPELINE_MODES = (PIPELINE_LEGACY, PIPELINE_MANUAL_KB, PIPELINE_PLANNED)
+PIPELINE_AUTONOMOUS = "autonomous"
+PIPELINE_MODES = (
+    PIPELINE_LEGACY,
+    PIPELINE_MANUAL_KB,
+    PIPELINE_PLANNED,
+    PIPELINE_AUTONOMOUS,
+)
 
 # Constitution v1.4.0: local Ollama models approved for benchmark runs.
 APPROVED_PLANNER_MODELS = frozenset(
@@ -42,6 +48,12 @@ MANUAL_BUDGET_MAX_FRACTION = 0.60
 DEFAULT_SHORTLIST_K = 12
 MIN_SHORTLIST_K = 8
 MAX_SHORTLIST_K = 12
+
+# Feature 005: bounded read-only ReAct tool calling.
+DEFAULT_MAX_TOOL_CALLS = 6
+MIN_MAX_TOOL_CALLS = 1
+MAX_MAX_TOOL_CALLS = 12
+DEFAULT_TOOL_TIMEOUT_S = 15
 
 # Roots searched, in order, when no dataset path is supplied.
 DEFAULT_DATASET_ROOTS = ("GISDBASE", "GRASSDATA", "~/grassdata", "./grassdata")
@@ -137,6 +149,10 @@ class ExecutionConfig:
     planner_model: str | None = None
     planner_timeout: int = 60
 
+    # ---- Feature 005 additive fields (legacy defaults unchanged) ----------
+    max_tool_calls: int = DEFAULT_MAX_TOOL_CALLS
+    tool_timeout_s: int = DEFAULT_TOOL_TIMEOUT_S
+
     # ---------------------------------------------------------------- helpers
 
     def resolve_manual_budget(self) -> int:
@@ -151,7 +167,11 @@ class ExecutionConfig:
 
     def effective_strict_options(self) -> bool:
         """Strict closed-enum validation is always on in the new modes."""
-        if self.pipeline in (PIPELINE_MANUAL_KB, PIPELINE_PLANNED):
+        if self.pipeline in (
+            PIPELINE_MANUAL_KB,
+            PIPELINE_PLANNED,
+            PIPELINE_AUTONOMOUS,
+        ):
             return True
         return bool(self.strict_options)
 
@@ -175,6 +195,21 @@ class ExecutionConfig:
             )
         if self.num_ctx <= 0:
             errors.append("--num-ctx must be > 0")
+        if (
+            self.max_tool_calls < MIN_MAX_TOOL_CALLS
+            or self.max_tool_calls > MAX_MAX_TOOL_CALLS
+        ):
+            errors.append(
+                f"--max-tool-calls must be between {MIN_MAX_TOOL_CALLS} and "
+                f"{MAX_MAX_TOOL_CALLS} (got {self.max_tool_calls})"
+            )
+        if self.tool_timeout_s <= 0:
+            errors.append("tool_timeout_s must be > 0")
+        if self.strict_options and self.pipeline != PIPELINE_LEGACY:
+            errors.append(
+                "--strict-options is a legacy-only opt-in; strict validation is "
+                f"always active in --pipeline {self.pipeline}"
+            )
         if self.manual_context_tokens is not None:
             if self.manual_context_tokens <= 0:
                 errors.append("--manual-context-tokens must be > 0")
@@ -343,6 +378,8 @@ class ExecutionConfig:
             ),
             strict_options=_bool("GRASS_STRICT_OPTIONS"),
             planner_timeout=_int("GRASS_PLANNER_TIMEOUT", cls.planner_timeout),
+            max_tool_calls=_int("GRASS_MAX_TOOL_CALLS", cls.max_tool_calls),
+            tool_timeout_s=_int("GRASS_TOOL_TIMEOUT", cls.tool_timeout_s),
         )
         return base.with_overrides(**overrides) if overrides else base
 

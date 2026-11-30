@@ -50,6 +50,28 @@ Planning rules:
 """
 
 
+AUTONOMOUS_SYSTEM_PROMPT = SYSTEM_PROMPT + """
+Interactive inspection rules:
+1. Before writing code, use the read-only tools (search_modules,
+   get_manual_card, describe_vector, describe_raster) to inspect dataset layer
+   types/columns and fetch authoritative ManualCards for the modules you plan
+   to call.
+2. When a task involves raster reclassification, buffering, or attribute
+   filtering, inspect the input map with describe_raster or describe_vector
+   first to verify whether a raster is CELL vs. FCELL/DCELL or which vector
+   attribute columns exist.
+3. Always call get_manual_card for a module before using its flags or
+   closed-enum options; follow NOTES constraints and substitute documented
+   alternatives (e.g., r.recode or r.mapcalc instead of r.reclass for
+   floating-point FCELL/DCELL rasters, or io.StringIO/tempfile when a rules
+   file parameter is required).
+4. Do not repeat identical tool calls. Once you have the required manual
+   card(s) and layer metadata, stop calling tools and output ONLY the complete
+   executable grass.tools Python script (no explanations, no markdown
+   conversational text, no tool JSON).
+"""
+
+
 CANONICAL_EXAMPLES = {
     "r.mapcalc": 'tools.r_mapcalc(expression="elevation_double = elevation * 2")',
     "r.mapcalc.simple": 'tools.r_mapcalc_simple(expression="A * 2", a="elevation", output="elevation_double")',
@@ -132,6 +154,19 @@ class PipelineGenerationResult:
     plan_validation: dict = field(default_factory=dict)
     planned_tools: list = field(default_factory=list)
 
+    # ---- Feature 005 autonomous telemetry (all defaulted) ------------------
+    react_turns: int = 0
+    tool_calls: list = field(default_factory=list)
+    tool_call_count: int = 0
+    duplicate_tool_calls: int = 0
+    inspected_maps: list = field(default_factory=list)
+    layer_metadata_block: str = ""
+    autonomous_fallback: bool = False
+    fallback_reason: str = ""
+    react_prompt_tokens: int = 0
+    react_completion_tokens: int = 0
+    react_trace: dict | None = None
+
 
 class GrassCodeGenerator:
 
@@ -199,6 +234,7 @@ class GrassCodeGenerator:
         manual_renderer=None,
         agentic_pipeline=None,
         inventory_maps=None,
+        autonomous_pipeline=None,
     ) -> "PipelineGenerationResult":
         """Generate one candidate and return every diagnostic the harness needs.
 
@@ -211,6 +247,43 @@ class GrassCodeGenerator:
             code = self.generate(request, inventory_block=inventory_block)
             result = self.last_generation_result or PipelineGenerationResult(code=code)
             result.code = code
+            return result
+
+        if pipeline == "autonomous":
+            from grass_agent.autonomous import AutonomousPipeline
+
+            pipeline_obj = autonomous_pipeline or getattr(
+                self, "autonomous_pipeline", None
+            )
+            inventory = (
+                inventory_maps if hasattr(inventory_maps, "format_block") else None
+            )
+            if pipeline_obj is None:
+                pipeline_obj = AutonomousPipeline(
+                    generator=self, inventory=inventory
+                )
+                self.autonomous_pipeline = pipeline_obj
+            result = pipeline_obj.generate(
+                request,
+                inventory_block=inventory_block,
+                inventory=inventory,
+            )
+            self.last_request = request
+            self.last_generation_result = result
+            self.last_code = result.code
+            self.last_manual_cards = list(result.manual_cards)
+            self.last_retrieved_docs = list(result.retrieved_docs)
+            self.last_system_prompt = getattr(
+                pipeline_obj, "last_system_prompt", AUTONOMOUS_SYSTEM_PROMPT
+            )
+            self.last_user_message = getattr(pipeline_obj, "last_user_message", "")
+            self.last_response = getattr(pipeline_obj, "last_response", "")
+            self.api_issues = validate_api(
+                result.code,
+                self.retriever,
+                strict_options=True,
+                pipeline=pipeline,
+            )
             return result
 
         if pipeline == "planned" and agentic_pipeline is not None:
@@ -446,13 +519,18 @@ def validate_api(
     names a real tool with only valid parameters and all required ones.
 
     Closed-enum and flag validation is gated: it runs when ``strict_options``
-    is true or the pipeline is ``manual-kb``/``planned``. The default (legacy,
-    strict_options=False) is byte-for-byte the previous behavior.
+    is true or the pipeline is ``manual-kb``/``planned``/``autonomous``. The
+    default (legacy, strict_options=False) is byte-for-byte the previous
+    behavior.
     """
     if strict_options is None:
-        strict = pipeline in ("manual-kb", "planned")
+        strict = pipeline in ("manual-kb", "planned", "autonomous")
     else:
-        strict = bool(strict_options) or pipeline in ("manual-kb", "planned")
+        strict = bool(strict_options) or pipeline in (
+            "manual-kb",
+            "planned",
+            "autonomous",
+        )
 
     tree = ast.parse(code)
     issues = []

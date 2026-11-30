@@ -1,22 +1,25 @@
 # GrassAgent Constitution
 <!-- Sync Impact Report
-Version change: 1.3.0 → 1.4.0
-Modified principles: II (Technology Stack & API Standards — approved model stack),
-IV (Phased Development Gates — Feature 004 current milestone and internal JSON planning)
+Version change: 1.4.0 → 1.5.0
+Modified principles: IV (Phased Development Gates — Feature 005 current milestone and
+bounded read-only pre-synthesis ReAct tool calls)
 Added sections: N/A
 Removed sections: N/A
-Amendment rationale: Feature 004 replaces the online manual scraper with a strictly offline
-local knowledge base and adds a candidate-constrained JSON planning stage. The amendment
-names 004-manual-grounded-planning as the current milestone, ratifies internal JSON planning
-as an intermediate workflow step while preserving the zero-chat executable-Python final-output
-contract, and extends the approved benchmark model stack with qwen2.5-coder:14b and
-qwen2.5-coder:32b. Gate 3's semantic oracle, two-tier budgets, stateful healing, and
-report-only semantic failures remain unchanged.
-Affected components: spec 004 spec/plan/tasks; grass_agent knowledge-base, manual context,
-planner, healing, results, and reporting modules.
-Migration plan: legacy results and the existing v1.3.0 knowledge base remain readable; no
-existing requirement is weakened. New modes are opt-in and legacy remains the default.
-Follow-up TODOs: none for Feature 004.
+Amendment rationale: Feature 005 adds Step C, the opt-in `--pipeline autonomous` mode. The
+amendment names 005-autonomous-react-pipeline as the current milestone and authorizes
+bounded, read-only pre-synthesis knowledge-base and dataset-layer inspection tool calls
+(search_modules, get_manual_card, describe_vector, describe_raster) as an intermediate
+workflow step. The strictly offline mandate, the zero-chat executable-Python final-output
+contract, `PERMANENT` immutability, the two-tier static/runtime retry budgets, SHA-256
+byte/AST no-op rejection, and the report-only semantic oracle are all preserved unchanged.
+Affected components: spec 005 spec/plan/tasks; grass_agent autonomous, config, preflight,
+healing, results, and reporting modules; llm_provider, code_generator, and the Gate 2/3
+harness entry points.
+Migration plan: legacy remains the default; all new configuration, telemetry fields, and
+artifacts are additive with backward-compatible defaults. Existing Gate 2, Gate 3, and
+Feature 004 results and the 515-test regression baseline remain readable and unchanged.
+The autonomous mode is opt-in and uses only local offline assets.
+Follow-up TODOs: none for Feature 005.
 -->
 
 ## Core Principles
@@ -45,9 +48,10 @@ Development proceeds through strictly ordered, verifiable milestones:
   2. *Dual Metrics:* Report `Pass@Executed` and `Pass@Semantic` with separate denominators; Gate 2 `Pass@Healed` remains a historical comparison only.
   3. *Stateful Healing Memory:* Repair prompts carry the ordered attempt history and reject byte- or AST-identical duplicates before execution.
   4. *Independent Repair Tiers:* Static and runtime repairs have separate, configurable budgets; semantic failures are report-only and never consume either tier.
-- **Feature 004 (Current Focus — Manual-Grounded Knowledge Base and Candidate-Constrained Planning):** Step A builds a strictly offline local GRASS 8.5 manual knowledge base with budgeted manual cards, strict closed-enum validation in the new modes only, and verbatim repair diagnostics. Step B adds an opt-in candidate-constrained JSON planning stage whose plan is advisory and whose final output remains executable Python using `grass.tools`. Internal planner JSON is permitted as an intermediate workflow step but must never appear in the final script. Gate 3's semantic oracle, two-tier budgets, stateful healing, and report-only semantic failures are unchanged. Step C, an autonomous ReAct tool-calling loop, is deferred to Feature 005.
+- **Feature 004 (Completed — Manual-Grounded Knowledge Base and Candidate-Constrained Planning):** Step A built a strictly offline local GRASS 8.5 manual knowledge base with budgeted manual cards, strict closed-enum validation in the new modes only, and verbatim repair diagnostics. Step B added an opt-in candidate-constrained JSON planning stage whose plan is advisory and whose final output remains executable Python using `grass.tools`. Internal planner JSON is permitted as an intermediate workflow step but must never appear in the final script.
+- **Feature 005 (Current Focus — Autonomous ReAct Tool-Query Pipeline, Step C):** The opt-in `--pipeline autonomous` mode starts Attempt 1 with zero pre-injected manual cards and authorizes only four bounded, deterministic, read-only pre-synthesis tool calls: `search_modules`, `get_manual_card`, `describe_vector`, and `describe_raster`. These tools query the local offline schema-v2 knowledge base and inspect `<map>@PERMANENT` metadata inside ephemeral `--tmp-mapset` sessions; they never run arbitrary GRASS processing commands and never create, modify, or delete files in `PERMANENT`. All reasoning, tool observations, and JSON remain internal. The final output remains strictly executable Python using `grass.tools` with zero conversational chatter. Gate 3's two-tier retry ledger, SHA-256 byte/AST no-op rejection, report-only semantic oracle, and the 515-test regression baseline are unchanged; exhausted or stalled loops fall back cleanly to `manual-kb` synthesis without charging a repair tier.
 - **Subsequent Milestones (Future Work):**
-  1. *Hybrid Model Backends:* Optional cloud API adapter allowing users to toggle between local offline inference (Ollama) and cloud LLMs; this is future work beyond Feature 004, which remains fully offline.
+  1. *Hybrid Model Backends:* Optional cloud API adapter allowing users to toggle between local offline inference (Ollama) and cloud LLMs; this is future work beyond Feature 005, which remains fully offline.
   2. *Native GRASS UI Integration:* Native GRASS wxGUI extension and interactive session tooling.
 
 ### V. Code Quality & Pre-flight Execution Safety
@@ -57,4 +61,4 @@ Every generated script must be fully self-contained with explicit imports. All `
 
 This constitution supersedes all other development practices. Amendments require documented rationale, version increment per semantic versioning (MAJOR for backward-incompatible principle changes, MINOR for new principles or material expansions, PATCH for clarifications), and migration plan for affected components. All PRs and reviews must verify compliance with these principles. Complexity must be justified against the zero-chat contract and offline-first mandate.
 
-**Version**: 1.4.0 | **Ratified**: 2026-09-22 | **Last Amended**: 2026-11-19
+**Version**: 1.5.0 | **Ratified**: 2026-09-22 | **Last Amended**: 2026-11-30

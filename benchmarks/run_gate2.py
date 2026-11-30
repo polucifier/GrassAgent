@@ -34,6 +34,7 @@ from code_generator import (  # noqa: E402
 from config import GenerationConfig  # noqa: E402
 from grass_agent.classifier import FailureMode  # noqa: E402
 from grass_agent.agentic import AgenticPipeline  # noqa: E402
+from grass_agent.autonomous import AutonomousPipeline  # noqa: E402
 from grass_agent.config import ExecutionConfig, grass_config  # noqa: E402
 from grass_agent.executor import Executor  # noqa: E402
 from grass_agent.fixtures import (  # noqa: E402
@@ -141,7 +142,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--pipeline",
         default=None,
-        help="Pipeline mode: legacy (default), manual-kb, or planned",
+        help="Pipeline mode: legacy (default), manual-kb, planned, or autonomous",
     )
     parser.add_argument(
         "--num-ctx", type=int, default=None, help="Model context used for the manual budget (default 8192)"
@@ -168,6 +169,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Planner timeout in seconds (default 60)",
+    )
+    parser.add_argument(
+        "--max-tool-calls",
+        type=int,
+        default=None,
+        help="Maximum read-only ReAct tool calls per autonomous attempt (1-12, default 6)",
     )
     return parser
 
@@ -207,6 +214,7 @@ def resolve_config(args: argparse.Namespace) -> ExecutionConfig:
         strict_options=getattr(args, "strict_options", None),
         planner_model=getattr(args, "planner_model", None),
         planner_timeout=getattr(args, "planner_timeout", None),
+        max_tool_calls=getattr(args, "max_tool_calls", None),
     )
 
 
@@ -311,8 +319,9 @@ def generate_attempt_result(
     inventory_block: str = "",
     agentic_pipeline: AgenticPipeline | None = None,
     inventory_maps=None,
+    autonomous_pipeline: AutonomousPipeline | None = None,
 ) -> PipelineGenerationResult:
-    """Produce attempt-1 code plus Feature 004 pipeline diagnostics.
+    """Produce attempt-1 code plus Feature 004/005 pipeline diagnostics.
 
     Legacy behavior is exactly :func:`generate_attempt`; the richer result
     simply wraps its three values so existing callers stay unchanged.
@@ -338,12 +347,16 @@ def generate_attempt_result(
         )
 
     try:
-        return generator.generate_result(
-            prompt,
-            inventory_block=inventory_block,
-            agentic_pipeline=agentic_pipeline,
-            inventory_maps=inventory_maps,
-        )
+        kwargs = {
+            "inventory_block": inventory_block,
+            "agentic_pipeline": agentic_pipeline,
+            "inventory_maps": inventory_maps,
+        }
+        # Preserve compatibility with older generator doubles that do not yet
+        # accept the additive Feature 005 keyword.
+        if autonomous_pipeline is not None:
+            kwargs["autonomous_pipeline"] = autonomous_pipeline
+        return generator.generate_result(prompt, **kwargs)
     except (ValueError, ManualBudgetExceeded) as exc:
         code = getattr(generator, "last_code", "") or ""
         partial = getattr(generator, "last_generation_result", None)
@@ -423,6 +436,7 @@ def run_case(
     semantic_spec: dict | None = None,
     agentic_pipeline: AgenticPipeline | None = None,
     inventory_maps=None,
+    autonomous_pipeline: AutonomousPipeline | None = None,
 ) -> CaseResult:
     """Run one case to a terminal state under two independent repair tiers.
 
@@ -502,6 +516,7 @@ def run_case(
                     inventory_block,
                     agentic_pipeline=agentic_pipeline,
                     inventory_maps=inventory_maps,
+                    autonomous_pipeline=autonomous_pipeline,
                 )
             except GenerationFailed as exc:
                 # The model returned nothing parseable. Record it as a static
@@ -1156,6 +1171,8 @@ def execute_suite(
     gen_config.shortlist_k = config.shortlist_k
     gen_config.planner_model = config.resolved_planner_model()
     gen_config.planner_timeout = config.planner_timeout
+    gen_config.max_tool_calls = config.max_tool_calls
+    gen_config.tool_timeout_s = config.tool_timeout_s
     provider = OllamaProvider(
         gen_config, default_options={"num_predict": DEFAULT_NUM_PREDICT}
     )
@@ -1180,6 +1197,19 @@ def execute_suite(
         )
         agentic = AgenticPipeline(
             gen_config, provider, retriever, generator=generator, planner=planner
+        )
+    autonomous = None
+    if config.pipeline == "autonomous":
+        autonomous = AutonomousPipeline(
+            generator=generator,
+            provider=provider,
+            retriever=retriever,
+            config=gen_config,
+            dataset_project=dataset_project,
+            inventory=inventory,
+            grass_bin=config.grass_bin,
+            max_tool_calls=config.max_tool_calls,
+            tool_timeout_s=config.tool_timeout_s,
         )
     inventory_maps = set(inventory.rasters) | set(inventory.vectors)
 
@@ -1259,6 +1289,7 @@ def execute_suite(
                 semantic_spec=semantic_spec,
                 agentic_pipeline=agentic,
                 inventory_maps=inventory_maps,
+                autonomous_pipeline=autonomous,
             )
             results.append(result)
             if result.pass_at_executed and result.pass_at_semantic is True:
