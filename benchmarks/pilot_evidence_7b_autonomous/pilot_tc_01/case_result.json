@@ -1,0 +1,157 @@
+{
+  "attempts": [
+    {
+      "assertion_results": [
+        {
+          "check": "feature_count",
+          "detail": "feature_count=251 (minimum 1)",
+          "expected": 1,
+          "observed": 251,
+          "output": "pilot_streams_buffer",
+          "passed": true,
+          "query": "v.info -t map=pilot_streams_buffer",
+          "tolerance": null
+        },
+        {
+          "check": "geometry_type",
+          "detail": "geometry=area, expected area",
+          "expected": "area",
+          "observed": "area",
+          "output": "pilot_streams_buffer",
+          "passed": true,
+          "query": "v.info -t map=pilot_streams_buffer",
+          "tolerance": null
+        }
+      ],
+      "ast_sha256": "c14f04924cd9a70e187c0361198bb2d4541c005f2a1f6dd921cf683f7f7e0118",
+      "autonomous_fallback": true,
+      "budget_tier": "initial",
+      "code_sha256": "3e6e69821eff69838c110293acbc86637f5d7f3d38834158ad356b1f99e063cf",
+      "completion_tokens": 39,
+      "duplicate": false,
+      "duplicate_tool_calls": 1,
+      "error_excerpt": null,
+      "exit_code": 0,
+      "failing_tool": null,
+      "failure_mode": null,
+      "inspected_maps": [],
+      "latency_s": 110.69582858122885,
+      "log_path": "attempt_1.log",
+      "manual_card_tokens": 579,
+      "manual_context_tokens": 3686,
+      "manual_omissions": [
+        "v.buffer: DESCRIPTION"
+      ],
+      "new_maps": {
+        "raster": [],
+        "vector": [
+          "pilot_streams_buffer"
+        ]
+      },
+      "num_ctx": 8192,
+      "ordinal": 1,
+      "outcome": "executed_ok",
+      "pipeline": "autonomous",
+      "pivot_used": false,
+      "plan_fallback": false,
+      "plan_repair_count": 0,
+      "plan_revision": 0,
+      "planned_tools": [],
+      "planner_completion_tokens": 0,
+      "planner_invocations": 0,
+      "planner_prompt_tokens": 0,
+      "prompt_tokens": 1224,
+      "react_completion_tokens": 88,
+      "react_prompt_tokens": 5178,
+      "react_turns": 3,
+      "replan_count": 0,
+      "script_path": "attempt_1.py",
+      "semantic_evaluated": true,
+      "semantic_passed": true,
+      "shortlist_shortfall": false,
+      "signal_name": null,
+      "stage": "success",
+      "static_issues": [],
+      "static_passed": true,
+      "stderr_path": "attempt_1.stderr",
+      "stdout_path": "attempt_1.stdout",
+      "timed_out": false,
+      "tool_call_count": 3,
+      "tool_calls": [
+        {
+          "args": {
+            "distance": "200",
+            "input": "streams",
+            "output": "pilot_streams_buffer"
+          },
+          "status": "unknown_tool",
+          "tokens": 40,
+          "tool": "v.buffer",
+          "turn": 1
+        },
+        {
+          "args": {
+            "module_name": "v.buffer"
+          },
+          "status": "ok",
+          "tokens": 579,
+          "tool": "get_manual_card",
+          "turn": 2
+        },
+        {
+          "args": {
+            "distance": "200",
+            "input": "streams",
+            "output": "pilot_streams_buffer"
+          },
+          "status": "duplicate",
+          "tokens": 71,
+          "tool": "v.buffer",
+          "turn": 3
+        }
+      ],
+      "tool_swaps": []
+    }
+  ],
+  "auxiliary_inputs": [],
+  "budget_ledger": {
+    "runtime_limit": 2,
+    "runtime_remaining": 2,
+    "runtime_used": 0,
+    "static_limit": 2,
+    "static_remaining": 2,
+    "static_used": 0
+  },
+  "category": "single_tool",
+  "completed_at": "2026-11-30T20:13:13+00:00",
+  "failure_mode_transitions": [
+    null
+  ],
+  "final_script": "final.py",
+  "harness_version": "gate3",
+  "no_op_count": 0,
+  "pass_at_1": true,
+  "pass_at_executed": true,
+  "pass_at_healed": true,
+  "pass_at_semantic": true,
+  "prompt": "Create a 200-meter buffer around the stream network lines. Write the buffered areas to the vector map pilot_streams_buffer. Do not change the computational region.",
+  "resume_key": {
+    "attempt1_source": "fresh",
+    "harness": "gate3",
+    "manual_context_tokens": 3686,
+    "max_retries": 2,
+    "max_runtime_retries": 2,
+    "max_static_retries": 2,
+    "max_tool_calls": 6,
+    "model": "qwen2.5-coder:7b",
+    "num_ctx": 8192,
+    "pipeline": "autonomous",
+    "timeout": 120
+  },
+  "schema_version": 1,
+  "semantic_declared": true,
+  "semantic_evaluated": true,
+  "status": "complete",
+  "tc_id": "pilot_tc_01",
+  "tier": 1
+}

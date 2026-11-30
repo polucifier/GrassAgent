@@ -1,0 +1,194 @@
+{
+  "attempts": [
+    {
+      "assertion_results": [
+        {
+          "check": "feature_count",
+          "detail": "feature_count=1830 (minimum 1)",
+          "expected": 1,
+          "observed": 1830,
+          "output": "pilot_geology_dissolved",
+          "passed": true,
+          "query": "v.info -t map=pilot_geology_dissolved",
+          "tolerance": null
+        },
+        {
+          "check": "geometry_type",
+          "detail": "geometry=area, expected area",
+          "expected": "area",
+          "observed": "area",
+          "output": "pilot_geology_dissolved",
+          "passed": true,
+          "query": "v.info -t map=pilot_geology_dissolved",
+          "tolerance": null
+        },
+        {
+          "check": "required_columns",
+          "detail": "all required columns present",
+          "expected": [
+            "cat",
+            "GEO_NAME"
+          ],
+          "observed": [
+            "cat",
+            "GEO_NAME"
+          ],
+          "output": "pilot_geology_dissolved",
+          "passed": true,
+          "query": "v.info -c map=pilot_geology_dissolved",
+          "tolerance": null
+        }
+      ],
+      "ast_sha256": "a9298e23972ac966a684488563f0f635e4b913eb9897352b01c39f454802c44b",
+      "autonomous_fallback": true,
+      "budget_tier": "initial",
+      "code_sha256": "66fe9c8ac25f843ae2a84a26d00c5bd587dbbf29f0832813df1c3939b43d4594",
+      "completion_tokens": 54,
+      "duplicate": false,
+      "duplicate_tool_calls": 0,
+      "error_excerpt": null,
+      "exit_code": 0,
+      "failing_tool": null,
+      "failure_mode": null,
+      "inspected_maps": [],
+      "latency_s": 5.08352637803182,
+      "log_path": "attempt_1.log",
+      "manual_card_tokens": 529,
+      "manual_context_tokens": 3686,
+      "manual_omissions": [
+        "v.clean: DESCRIPTION"
+      ],
+      "new_maps": {
+        "raster": [],
+        "vector": [
+          "pilot_geology_dissolved"
+        ]
+      },
+      "num_ctx": 8192,
+      "ordinal": 1,
+      "outcome": "executed_ok",
+      "pipeline": "autonomous",
+      "pivot_used": false,
+      "plan_fallback": false,
+      "plan_repair_count": 0,
+      "plan_revision": 0,
+      "planned_tools": [],
+      "planner_completion_tokens": 0,
+      "planner_invocations": 0,
+      "planner_prompt_tokens": 0,
+      "prompt_tokens": 1220,
+      "react_completion_tokens": 157,
+      "react_prompt_tokens": 5421,
+      "react_turns": 3,
+      "replan_count": 0,
+      "script_path": "attempt_1.py",
+      "semantic_evaluated": true,
+      "semantic_passed": true,
+      "shortlist_shortfall": false,
+      "signal_name": null,
+      "stage": "success",
+      "static_issues": [],
+      "static_passed": true,
+      "stderr_path": "attempt_1.stderr",
+      "stdout_path": "attempt_1.stdout",
+      "timed_out": false,
+      "tool_call_count": 5,
+      "tool_calls": [
+        {
+          "args": {
+            "attrib": "GEO_NAME",
+            "input": "geology",
+            "output": "geology_cleaned",
+            "tool": "dissolve"
+          },
+          "status": "unknown_tool",
+          "tokens": 40,
+          "tool": "v_clean",
+          "turn": 1
+        },
+        {
+          "args": {
+            "input": "geology_cleaned",
+            "output": "pilot_geology_dissolved"
+          },
+          "status": "unknown_tool",
+          "tokens": 40,
+          "tool": "v_export",
+          "turn": 1
+        },
+        {
+          "args": {
+            "module_name": "v.clean"
+          },
+          "status": "ok",
+          "tokens": 529,
+          "tool": "get_manual_card",
+          "turn": 2
+        },
+        {
+          "args": {
+            "module_name": "v_export"
+          },
+          "status": "not_found",
+          "tokens": 48,
+          "tool": "get_manual_card",
+          "turn": 2
+        },
+        {
+          "args": {
+            "format": "ogr",
+            "input": "geology_cleaned",
+            "output": "pilot_geology_dissolved",
+            "type": "auto"
+          },
+          "status": "unknown_tool",
+          "tokens": 40,
+          "tool": "v_export",
+          "turn": 3
+        }
+      ],
+      "tool_swaps": []
+    }
+  ],
+  "auxiliary_inputs": [],
+  "budget_ledger": {
+    "runtime_limit": 2,
+    "runtime_remaining": 2,
+    "runtime_used": 0,
+    "static_limit": 2,
+    "static_remaining": 2,
+    "static_used": 0
+  },
+  "category": "single_tool",
+  "completed_at": "2026-11-30T20:14:53+00:00",
+  "failure_mode_transitions": [
+    null
+  ],
+  "final_script": "final.py",
+  "harness_version": "gate3",
+  "no_op_count": 0,
+  "pass_at_1": true,
+  "pass_at_executed": true,
+  "pass_at_healed": true,
+  "pass_at_semantic": true,
+  "prompt": "Dissolve adjacent geology polygons that share the same GEO_NAME attribute. Write the dissolved areas to the vector map pilot_geology_dissolved. Do not change the computational region.",
+  "resume_key": {
+    "attempt1_source": "fresh",
+    "harness": "gate3",
+    "manual_context_tokens": 3686,
+    "max_retries": 2,
+    "max_runtime_retries": 2,
+    "max_static_retries": 2,
+    "max_tool_calls": 6,
+    "model": "qwen2.5-coder:7b",
+    "num_ctx": 8192,
+    "pipeline": "autonomous",
+    "timeout": 120
+  },
+  "schema_version": 1,
+  "semantic_declared": true,
+  "semantic_evaluated": true,
+  "status": "complete",
+  "tc_id": "pilot_tc_18",
+  "tier": 2
+}

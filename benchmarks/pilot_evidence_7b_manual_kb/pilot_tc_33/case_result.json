@@ -1,0 +1,157 @@
+{
+  "attempts": [
+    {
+      "assertion_results": [
+        {
+          "check": "non_null_count",
+          "detail": "n=157 (minimum 1)",
+          "expected": 1,
+          "observed": 157,
+          "output": "pilot_hospitals_raster",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_hospitals_raster",
+          "tolerance": null
+        },
+        {
+          "check": "non_null_count",
+          "detail": "n=1010600 (minimum 1)",
+          "expected": 1,
+          "observed": 1010600,
+          "output": "pilot_distance",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_distance",
+          "tolerance": null
+        },
+        {
+          "check": "value_range",
+          "detail": "observed [0.0, 161505.417865779], expected [0.0, 161505.417865779]",
+          "expected": [
+            0.0,
+            161505.417865779
+          ],
+          "observed": "0.0\u2013161505.417865779",
+          "output": "pilot_distance",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_distance",
+          "tolerance": null
+        },
+        {
+          "check": "mean",
+          "detail": "within 1.00% relative tolerance",
+          "expected": 40470.4763760589,
+          "observed": 40470.4763760589,
+          "output": "pilot_distance",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_distance",
+          "tolerance": 0.01
+        }
+      ],
+      "ast_sha256": "357ee44d2cad05e958fa7020a4acc13025c5a12d9a349ab3383db0df54d374f8",
+      "autonomous_fallback": false,
+      "budget_tier": "initial",
+      "code_sha256": "56060b778607e9e8773d02e423c3066626bce939cd35aaa31effd368dd3260dc",
+      "completion_tokens": 106,
+      "duplicate": false,
+      "duplicate_tool_calls": 0,
+      "error_excerpt": null,
+      "exit_code": 0,
+      "failing_tool": null,
+      "failure_mode": null,
+      "inspected_maps": [],
+      "latency_s": 3.1152489706873894,
+      "log_path": "attempt_1.log",
+      "manual_card_tokens": 3185,
+      "manual_context_tokens": 3686,
+      "manual_omissions": [
+        "v.distance: EXAMPLES",
+        "v.distance: DESCRIPTION",
+        "v.surf.rst: DESCRIPTION",
+        "r.grow.distance: EXAMPLES",
+        "r.grow.distance: DESCRIPTION",
+        "r.import: EXAMPLES",
+        "r.import: DESCRIPTION",
+        "v.to.rast: EXAMPLES",
+        "v.to.rast: DESCRIPTION"
+      ],
+      "new_maps": {
+        "raster": [
+          "pilot_distance",
+          "pilot_hospitals_raster"
+        ],
+        "vector": []
+      },
+      "num_ctx": 8192,
+      "ordinal": 1,
+      "outcome": "executed_ok",
+      "pipeline": "manual-kb",
+      "pivot_used": false,
+      "plan_fallback": false,
+      "plan_repair_count": 0,
+      "plan_revision": 0,
+      "planned_tools": [],
+      "planner_completion_tokens": 0,
+      "planner_invocations": 0,
+      "planner_prompt_tokens": 0,
+      "prompt_tokens": 3399,
+      "react_completion_tokens": 0,
+      "react_prompt_tokens": 0,
+      "react_turns": 0,
+      "replan_count": 0,
+      "script_path": "attempt_1.py",
+      "semantic_evaluated": true,
+      "semantic_passed": true,
+      "shortlist_shortfall": false,
+      "signal_name": null,
+      "stage": "success",
+      "static_issues": [],
+      "static_passed": true,
+      "stderr_path": "attempt_1.stderr",
+      "stdout_path": "attempt_1.stdout",
+      "timed_out": false,
+      "tool_call_count": 0,
+      "tool_calls": [],
+      "tool_swaps": []
+    }
+  ],
+  "auxiliary_inputs": [],
+  "budget_ledger": {
+    "runtime_limit": 2,
+    "runtime_remaining": 2,
+    "runtime_used": 0,
+    "static_limit": 2,
+    "static_remaining": 2,
+    "static_used": 0
+  },
+  "category": "multi_step",
+  "completed_at": "2026-11-30T20:11:05+00:00",
+  "failure_mode_transitions": [
+    null
+  ],
+  "final_script": "final.py",
+  "harness_version": "gate3",
+  "no_op_count": 0,
+  "pass_at_1": true,
+  "pass_at_executed": true,
+  "pass_at_healed": true,
+  "pass_at_semantic": true,
+  "prompt": "Convert the hospitals vector points into a raster map and calculate the minimum Euclidean distance from each cell to the nearest hospital. Write the hospitals raster to the raster map pilot_hospitals_raster and the distance surface to the raster map pilot_distance. Do not change the computational region.",
+  "resume_key": {
+    "attempt1_source": "fresh",
+    "harness": "gate3",
+    "manual_context_tokens": 3686,
+    "max_retries": 2,
+    "max_runtime_retries": 2,
+    "max_static_retries": 2,
+    "max_tool_calls": 6,
+    "model": "qwen2.5-coder:7b",
+    "num_ctx": 8192,
+    "pipeline": "manual-kb",
+    "timeout": 120
+  },
+  "schema_version": 1,
+  "semantic_declared": true,
+  "semantic_evaluated": true,
+  "status": "complete",
+  "tc_id": "pilot_tc_33",
+  "tier": 2
+}

@@ -1,0 +1,17 @@
+from grass.tools import Tools
+tools = Tools()
+
+tools.r_slope_aspect(elevation="elevation", slope="pilot_slope")
+tools.v_to_rast(input="boundary_region", output="boundary_region_rast", use="cat")
+tools.r_mapcalc(expression="contour_10 = if(elevation == 10, 1, null())")
+tools.r_mapcalc(expression="contour_20 = if(elevation == 20, 1, null())")
+tools.r_mapcalc(expression="contour_30 = if(elevation == 30, 1, null())")
+tools.r_mapcalc(expression="contour_40 = if(elevation == 40, 1, null())")
+tools.r_mapcalc(expression="contour_50 = if(elevation == 50, 1, null())")
+tools.r_mapcalc(expression="contour_60 = if(elevation == 60, 1, null())")
+tools.r_mapcalc(expression="contour_70 = if(elevation == 70, 1, null())")
+tools.r_mapcalc(expression="contour_80 = if(elevation == 80, 1, null())")
+tools.r_mapcalc(expression="contour_90 = if(elevation == 90, 1, null())")
+tools.v_to_rast(input="pilot_contours", output="pilot_contours_rast", use="cat")
+tools.v_clean(input="pilot_contours", output="pilot_contours_clean", tool="rmvzero", tolerance="1")
+tools.r_to_vect(input="pilot_contours_clean", output="pilot_contours", type="line", attribute_column="cat")

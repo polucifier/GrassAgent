@@ -1,0 +1,142 @@
+{
+  "attempts": [
+    {
+      "assertion_results": [
+        {
+          "check": "non_null_count",
+          "detail": "n=810 (minimum 1)",
+          "expected": 1,
+          "observed": 810,
+          "output": "pilot_viewshed",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_viewshed",
+          "tolerance": null
+        },
+        {
+          "check": "value_range",
+          "detail": "observed [0.0, 1.0], expected [0, 1]",
+          "expected": [
+            0,
+            1
+          ],
+          "observed": "0.0\u20131.0",
+          "output": "pilot_viewshed",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_viewshed",
+          "tolerance": null
+        },
+        {
+          "check": "mean",
+          "detail": "within 5.00% relative tolerance",
+          "expected": 0.0271604938271605,
+          "observed": 0.0271604938271605,
+          "output": "pilot_viewshed",
+          "passed": true,
+          "query": "r.univar -g -r map=pilot_viewshed",
+          "tolerance": 0.05
+        }
+      ],
+      "ast_sha256": "44c8b7623f5bd9c147f552ddeb0ef584f236cb875b0c82f9aad248afc41fe57e",
+      "autonomous_fallback": false,
+      "budget_tier": "initial",
+      "code_sha256": "ba0502251fc946a1c7bbe7d1be90e11dd9bd988931d8310b30273f9f3db7c163",
+      "completion_tokens": 56,
+      "duplicate": false,
+      "duplicate_tool_calls": 0,
+      "error_excerpt": null,
+      "exit_code": 0,
+      "failing_tool": null,
+      "failure_mode": null,
+      "inspected_maps": [],
+      "latency_s": 2.372026580851525,
+      "log_path": "attempt_1.log",
+      "manual_card_tokens": 3048,
+      "manual_context_tokens": 3686,
+      "manual_omissions": [
+        "r.viewshed: DESCRIPTION",
+        "v.rast.stats: DESCRIPTION",
+        "r.horizon: DESCRIPTION",
+        "v.extrude: DESCRIPTION",
+        "v.net.visibility: DESCRIPTION"
+      ],
+      "new_maps": {
+        "raster": [
+          "pilot_viewshed"
+        ],
+        "vector": []
+      },
+      "num_ctx": 8192,
+      "ordinal": 1,
+      "outcome": "executed_ok",
+      "pipeline": "manual-kb",
+      "pivot_used": false,
+      "plan_fallback": false,
+      "plan_repair_count": 0,
+      "plan_revision": 0,
+      "planned_tools": [],
+      "planner_completion_tokens": 0,
+      "planner_invocations": 0,
+      "planner_prompt_tokens": 0,
+      "prompt_tokens": 3415,
+      "react_completion_tokens": 0,
+      "react_prompt_tokens": 0,
+      "react_turns": 0,
+      "replan_count": 0,
+      "script_path": "attempt_1.py",
+      "semantic_evaluated": true,
+      "semantic_passed": true,
+      "shortlist_shortfall": false,
+      "signal_name": null,
+      "stage": "success",
+      "static_issues": [],
+      "static_passed": true,
+      "stderr_path": "attempt_1.stderr",
+      "stdout_path": "attempt_1.stdout",
+      "timed_out": false,
+      "tool_call_count": 0,
+      "tool_calls": [],
+      "tool_swaps": []
+    }
+  ],
+  "auxiliary_inputs": [],
+  "budget_ledger": {
+    "runtime_limit": 2,
+    "runtime_remaining": 2,
+    "runtime_used": 0,
+    "static_limit": 2,
+    "static_remaining": 2,
+    "static_used": 0
+  },
+  "category": "edge_case",
+  "completed_at": "2026-11-30T20:09:35+00:00",
+  "failure_mode_transitions": [
+    null
+  ],
+  "final_script": "final.py",
+  "harness_version": "gate3",
+  "no_op_count": 0,
+  "pass_at_1": true,
+  "pass_at_executed": true,
+  "pass_at_healed": true,
+  "pass_at_semantic": true,
+  "prompt": "Calculate binary viewshed visibility (1 for visible, 0 for not visible) from the elevation raster starting at viewpoint coordinate 635000,216500. Write the result to the raster map pilot_viewshed. Do not change the computational region.",
+  "resume_key": {
+    "attempt1_source": "fresh",
+    "harness": "gate3",
+    "manual_context_tokens": 3686,
+    "max_retries": 2,
+    "max_runtime_retries": 2,
+    "max_static_retries": 2,
+    "max_tool_calls": 6,
+    "model": "qwen2.5-coder:7b",
+    "num_ctx": 8192,
+    "pipeline": "manual-kb",
+    "timeout": 120
+  },
+  "schema_version": 1,
+  "semantic_declared": true,
+  "semantic_evaluated": true,
+  "status": "complete",
+  "tc_id": "pilot_tc_08",
+  "tier": 1
+}
