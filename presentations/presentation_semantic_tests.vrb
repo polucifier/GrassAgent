@@ -1,0 +1,35 @@
+\frametitle{Stateful Self-Healing Memory --- Closing the 69\% No-Op Loop}
+  \begin{alertblock}{Problem addressed: stateless repair repeated byte-identical code}
+    {\fontsize{7.0}{8.4}\selectfont
+     Gate 2 diagnostics: \textbf{37 of 54 repair turns (69\%)} were byte-identical, and \textbf{14 of 27} failed cases never changed code. With only the last error in context, the model regenerated the same program and burned budget without changing the outcome.}
+  \end{alertblock}
+  \vspace{-0.2mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.495\linewidth}
+      \begin{block}{Sequential context: \code{attempt_history} in \code{healing.py}}
+        {\fontsize{6.75}{8.05}\selectfont
+        \begin{tightitemize}
+          \item One ordered \code{RepairTurn} per candidate, spanning static and runtime tiers --- history survives tier boundaries.
+          \item Records ordinal, tier, emitted code, failure mode, exact error excerpt, stage, duplicate flag.
+          \item Prompt carries the full history plus \emph{``DO NOT repeat previous scripts or failed parameter combinations.''}
+          \item Bounded: 6{,}000-char context; older code becomes a 12-char SHA-256 plus a $\le$600-char excerpt; newest code stays full.
+        \end{tightitemize}}
+      \end{block}
+    \end{column}
+    \begin{column}{0.485\linewidth}
+      \begin{block}{Duplicate rejection and knowledge-base pivot}
+        {\fontsize{6.75}{8.05}\selectfont
+        \begin{tightitemize}
+          \item Pre-execution gate computes \code{byte_digest} (SHA-256 of normalized source) and \code{ast_digest} (SHA-256 of a docstring-stripped, attribute-free AST).
+          \item A match on \emph{either} digest against \emph{any} prior attempt --- including the other tier --- is a duplicate; formatting/comment-only changes are caught by AST.
+          \item Duplicates never execute: \code{no_op_duplicate}, charged to the producing tier, zero stdout/stderr, no maps.
+          \item Pivot injects the failing tool's knowledge-base parameter table and demands a new approach; duplicate pivot or exhausted budget ends as an unresolved no-op.
+        \end{tightitemize}}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{-0.4mm}
+  \begin{exampleblock}{Pilot evidence: duplicates are rejected, not re-executed}
+    {\fontsize{6.5}{7.75}\selectfont
+     \textbf{7B:} 3 rejected, 1 pivot-resolved; \textbf{14B:} 2 rejected, 1 pivot-resolved; \textbf{32B:} 1 rejected, 0 pivots --- \textbf{0} executed duplicates in all runs. 14B \map{pilot_tc_33} pivoted to \code{use="value", value=1} and passed; 7B \map{pilot_tc_32} repeated invalid inline rules; 32B \map{pilot_tc_14} reverted to its first script and was rejected as a duplicate.}
+  \end{exampleblock}

@@ -1,0 +1,914 @@
+% =============================================================================
+%  GrassAgent --- Gate 3 Semantic Pilot (10 cases, 7B vs 14B vs 32B)
+%  Compile: pdflatex presentation_semantic_tests.tex (twice)
+% =============================================================================
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usetheme{Madrid}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage{etoolbox}
+
+% -----------------------------------------------------------------------------
+%  GRASS GIS palette
+% -----------------------------------------------------------------------------
+\definecolor{grassdark}{RGB}{27,94,32}
+\definecolor{grasslight}{RGB}{232,245,233}
+\definecolor{slate}{RGB}{55,71,79}
+\definecolor{grassmid}{RGB}{76,175,80}
+\definecolor{passgreen}{RGB}{46,125,50}
+\definecolor{failred}{RGB}{183,28,28}
+\definecolor{warnamber}{RGB}{245,124,0}
+
+\setbeamercolor{structure}{fg=grassdark}
+\setbeamercolor{palette primary}{bg=grassdark,fg=white}
+\setbeamercolor{palette secondary}{bg=slate,fg=white}
+\setbeamercolor{palette tertiary}{bg=grassdark,fg=white}
+\setbeamercolor{frametitle}{bg=grassdark,fg=white}
+\setbeamercolor{title}{fg=grassdark}
+\setbeamercolor{normal text}{fg=slate,bg=white}
+\setbeamercolor{block title}{bg=grassdark,fg=white}
+\setbeamercolor{block body}{bg=grasslight!75,fg=slate}
+\setbeamercolor{block title alerted}{bg=failred,fg=white}
+\setbeamercolor{block body alerted}{bg=failred!7,fg=slate}
+\setbeamercolor{block title example}{bg=grassmid!80!black,fg=white}
+\setbeamercolor{block body example}{bg=grasslight!90,fg=slate}
+\setbeamercolor{footline}{bg=grasslight,fg=slate}
+\setbeamercolor{b32box}{bg=grasslight!55,fg=slate}
+\setbeamercolor{itemize item}{fg=grassdark}
+\setbeamercolor{itemize subitem}{fg=grassdark}
+\setbeamercolor{enumerate item}{fg=grassdark}
+
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{headline}{}
+\setbeamersize{text margin left=3.5mm,text margin right=3.5mm}
+
+\setbeamerfont{frametitle}{size=\small,series=\bfseries}
+\setbeamerfont{block title}{size=\scriptsize,series=\bfseries}
+\setbeamerfont{block body}{size=\scriptsize}
+\setbeamerfont{footline}{size=\tiny}
+
+% Compact body typography.  The deck is evidence-dense by design.
+\AtBeginDocument{\fontsize{8.1}{9.7}\selectfont\setlength{\parindent}{0pt}}
+
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=.76\paperwidth,ht=2.4ex,dp=1.1ex,leftskip=2.5mm]{footline}%
+      \usebeamerfont{footline}\textbf{GrassAgent} \textbullet\ Gate 3 semantic pilot \textbullet\ \texttt{nc\_basic\_spm\_grass7} \textbullet\ GRASS 8.5.0
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.24\paperwidth,ht=2.4ex,dp=1.1ex,rightskip=2.5mm,right]{footline}%
+      \usebeamerfont{footline}\insertframenumber{}/\inserttotalframenumber
+    \end{beamercolorbox}%
+  }%
+}
+
+% -----------------------------------------------------------------------------
+%  Helpers
+% -----------------------------------------------------------------------------
+\newcommand{\map}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\PASS}{\colorbox{passgreen}{\textcolor{white}{\tiny\bfseries PASS}}}
+\newcommand{\FAIL}{\colorbox{failred}{\textcolor{white}{\tiny\bfseries FAIL}}}
+\newcommand{\NE}{\colorbox{slate}{\textcolor{white}{\tiny\bfseries N/E}}}
+\newcommand{\tpass}{\textcolor{passgreen}{\textbf{PASS}}}
+\newcommand{\tfail}{\textcolor{failred}{\textbf{FAIL}}}
+\newcommand{\tne}{\textcolor{slate}{\textbf{N/E}}}
+\newcommand{\verdict}[2]{\textbf{\tiny #1}~#2}
+\newcommand{\vpass}{\verdict{Pass@Executed}{\PASS}\quad\verdict{Pass@Semantic}{\PASS}}
+\newcommand{\vpassfail}{\verdict{Pass@Executed}{\PASS}\quad\verdict{Pass@Semantic}{\FAIL}}
+\newcommand{\vfailne}{\verdict{Pass@Executed}{\FAIL}\quad\verdict{Pass@Semantic}{\NE}}
+\newcommand{\attempts}[4]{{\tiny\color{slate}attempts #1 \textbullet\ static #2 \textbullet\ runtime #3 \textbullet\ duplicates #4}}
+\newcommand{\casetag}[1]{{\tiny\color{slate}\textbf{#1}}}
+
+\newenvironment{tightitemize}
+  {\begin{itemize}%
+   \setlength{\itemsep}{0.35pt}%
+   \setlength{\parsep}{0pt}%
+   \setlength{\topsep}{1pt}%
+   \setlength{\partopsep}{0pt}%
+   \setlength{\leftmargin}{1.05em}%
+   \setlength{\labelwidth}{0.75em}}
+  {\end{itemize}}
+
+\newenvironment{tightenumerate}
+  {\begin{enumerate}%
+   \setlength{\itemsep}{0.35pt}%
+   \setlength{\parsep}{0pt}%
+   \setlength{\topsep}{1pt}%
+   \setlength{\partopsep}{0pt}%
+   \setlength{\leftmargin}{1.15em}}
+  {\end{enumerate}}
+
+% Compact, framed code panel used on the model-comparison slides.
+\lstdefinestyle{grasscode}{
+  language=Python,
+  basicstyle=\ttfamily\fontsize{6.5}{7.7}\selectfont,
+  keywordstyle=\color{grassdark}\bfseries,
+  commentstyle=\color{slate!55}\itshape,
+  stringstyle=\color{warnamber!85!black},
+  identifierstyle=\color{slate},
+  breaklines=true,
+  breakatwhitespace=false,
+  breakindent=0pt,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  framerule=0.3pt,
+  rulecolor=\color{slate!35},
+  backgroundcolor=\color{white},
+  framesep=0.6mm,
+  xleftmargin=1.0mm,
+  xrightmargin=1.0mm,
+  framexleftmargin=1.0mm,
+  framexrightmargin=1.0mm,
+  aboveskip=0pt,
+  belowskip=0pt,
+  tabsize=2
+}
+
+% A model column: header/verdict lines above, verbatim code + diagnosis inside.
+\newenvironment{modelcolumn}[3]
+  {\begin{column}{0.492\linewidth}%
+   {\color{grassdark}\bfseries\fontsize{8.4}{10}\selectfont #1}\\[0.2mm]%
+   #3\\[-0.2mm]%
+   #2\par\vspace{0.6mm}}
+  {\end{column}}
+
+\newcommand{\asserttable}[1]{%
+  \begin{block}{Programmatic assertions \hfill {\fontsize{5.4}{6.2}\selectfont\color{grasslight}oracle: \code{r.univar -g -r} \textbullet\ \code{v.info -t} \textbullet\ \code{v.info -c}}}
+  \vspace{-1.2mm}
+  {\fontsize{6.05}{7.15}\selectfont
+   \setlength{\tabcolsep}{3pt}%
+   \renewcommand{\arraystretch}{0.94}%
+   \begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.55cm}>{\raggedright\arraybackslash}p{2.10cm}>{\raggedright\arraybackslash}p{6.15cm}>{\raggedright\arraybackslash}p{2.35cm}@{}}
+    \rowcolor{grassdark}%
+    \textcolor{white}{\bfseries Output} & \textcolor{white}{\bfseries Check} &
+    \textcolor{white}{\bfseries Exact oracle query} & \textcolor{white}{\bfseries Criterion} \\
+    #1
+   \end{tabular}}
+  \end{block}%
+}
+
+\newcommand{\caseBheader}[2]{%
+  {\tiny\color{slate}Task: #2 \hfill dual verdicts: \textbf{Pass@Executed} (script ran, maps produced) vs \textbf{Pass@Semantic} (declared geospatial oracle)}%
+  \vspace{0.8mm}%
+}
+
+% Compact 32B result strip: keeps the third model in every case while the
+% code panels below remain a readable 7B/14B comparison.
+\newcommand{\mthirtytwo}[1]{%
+  \begin{beamercolorbox}[wd=\linewidth,sep=1.0mm,rounded=true]{b32box}%
+    {\fontsize{5.9}{7.05}\selectfont\textbf{32B} \textbullet\ #1}%
+  \end{beamercolorbox}%
+  \vspace{0.5mm}%
+}
+
+\newcommand{\slideA}[9]{%
+  % #1 case id, #2 case ordinal, #3 tier, #4 category, #5 tools,
+  % #6 golden hash, #7 prompt, #8 expected outputs, #9 assertion rows
+  \begin{frame}[t]
+    \frametitle{\map{#1} --- Task Description \& Semantic Assertions}
+    {\tiny\color{slate}\textbf{Tier #3} \textbullet\ \textbf{#4} \textbullet\ tools: #5
+     \hfill case #2/10 \textbullet\ golden sha256 \code{#6}\ldots}
+    \vspace{0.6mm}
+    \begin{columns}[T,onlytextwidth]
+      \begin{column}{0.455\linewidth}
+        \begin{block}{Task prompt (verbatim from the pilot suite)}
+          {\fontsize{7.15}{8.6}\selectfont #7}
+        \end{block}
+      \end{column}
+      \begin{column}{0.525\linewidth}
+        \begin{block}{Expected outputs \& reference layer properties}
+          {\fontsize{6.9}{8.3}\selectfont #8}
+        \end{block}
+      \end{column}
+    \end{columns}
+    \vspace{0.3mm}
+    \asserttable{#9}
+  \end{frame}%
+}
+
+\begin{document}
+\fontsize{8.1}{9.7}\selectfont
+
+% =============================================================================
+% CASE 1 --- pilot_tc_01
+% =============================================================================
+\slideA
+  {pilot_tc_01}{1}{1}{single\_tool}{\code{v.buffer}}{5810c3395b14}
+  {Create a 200-meter buffer around the stream network lines. Write the buffered areas to the vector map \map{pilot_streams_buffer}. Do not change the computational region.}
+  {\begin{tightitemize}
+     \item \map{pilot_streams_buffer} --- vector, geometry \textbf{area}.
+     \item Golden: 235 area features; no attribute columns asserted.
+     \item Single-tool case; region must remain untouched.
+   \end{tightitemize}}
+  {\map{pilot_streams_buffer} & \code{feature_count} & \code{v.info -t map=pilot_streams_buffer} & $\ge 1$ feature \\
+   \map{pilot_streams_buffer} & \code{geometry_type} & \code{v.info -t map=pilot_streams_buffer} & \code{area} \\}
+
+\begin{frame}[fragile,t]
+  \frametitle{\map{pilot_tc_01} --- 7B vs 14B vs 32B Model Solutions \& Failure Analysis}
+  \caseBheader{pilot_tc_01}{single-call 200 m stream buffer}
+  \mthirtytwo{Pass@Executed \tpass\ \textbullet\ Pass@Semantic \tpass\ \textbullet\ attempts 1 \textbullet\ static 0 / runtime 0 / duplicates 0 \textbullet\ same 251 areas; adds \code{type="line"} to the buffer call.}
+  \begin{columns}[T,onlytextwidth]
+    \begin{modelcolumn}{qwen2.5-coder:7b}{\attempts{1}{0}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.v_buffer(input="streams",
+               output="pilot_streams_buffer",
+               distance=200)
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont No failure. The emitted call is the golden call. Observed 251 area features (golden run: 235). The declared oracle is a lower bound ($\ge 1$) plus geometry, so 7B, 14B, and 32B all pass; the 6\% feature-count delta versus the golden run is not asserted.}
+      \end{block}
+    \end{modelcolumn}
+    \begin{modelcolumn}{qwen2.5-coder:14b}{\attempts{1}{0}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.v_buffer(input="streams",
+               output="pilot_streams_buffer",
+               distance=200)
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont No failure, Pass@1. Structurally identical solution: one \code{v_buffer} call with \code{distance=200}; 251 area features and the correct geometry. No repair budget consumed.}
+      \end{block}
+    \end{modelcolumn}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% CASE 2 --- pilot_tc_05
+% =============================================================================
+\slideA
+  {pilot_tc_05}{2}{1}{multi\_step}{\code{r.slope_aspect}, \code{r.contour}}{bdfa6971cb13}
+  {Compute slope from the elevation raster and then generate 10-meter contour lines from the elevation raster. Write the slope to the raster map \map{pilot_slope} and the contours to the vector map \map{pilot_contours}. Do not change the computational region.}
+  {\begin{tightitemize}
+     \item \map{pilot_slope} --- raster; golden $n=2{,}019{,}304$, min 0.0, max 38.6894, mean 3.86452.
+     \item \map{pilot_contours} --- vector / line; golden 122 features; columns \code{cat}, \code{level}.
+   \end{tightitemize}}
+  {\map{pilot_slope} & \code{non_null_count} & \code{r.univar -g -r map=pilot_slope} & $n \ge 1$ \\
+   \map{pilot_slope} & \code{value_range} & \code{r.univar -g -r map=pilot_slope} & $0 \le \min,\max \le 90$ \\
+   \map{pilot_slope} & \code{mean} & \code{r.univar -g -r map=pilot_slope} & $3.864522 \pm 1\%$ \\
+   \map{pilot_contours} & \code{feature_count} & \code{v.info -t map=pilot_contours} & $\ge 1$ feature \\
+   \map{pilot_contours} & \code{geometry_type} & \code{v.info -t map=pilot_contours} & \code{line} \\
+   \map{pilot_contours} & \code{required_columns} & \code{v.info -c map=pilot_contours} & \code{cat}, \code{level} \\}
+
+\begin{frame}[fragile,t]
+  \frametitle{\map{pilot_tc_05} --- 7B vs 14B vs 32B Model Solutions \& Failure Analysis}
+  \caseBheader{pilot_tc_05}{slope + 10 m contours}
+  \mthirtytwo{Pass@Executed \tpass\ \textbullet\ Pass@Semantic \tpass\ \textbullet\ attempts 1 \textbullet\ static 0 / runtime 0 / duplicates 0 \textbullet\ first-try success; 7B needed a static repair for \code{step}.}
+  \begin{columns}[T,onlytextwidth]
+    \begin{modelcolumn}{qwen2.5-coder:7b}{\attempts{2}{1}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.r_slope_aspect(elevation="elevation",
+                     slope="pilot_slope")
+tools.r_contour(input="elevation",
+                output="pilot_contours", step=10)
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Attempt 1 put \code{step=10} on \code{r_slope_aspect} and was rejected statically: \code{unknown parameter(s): step}. In GRASS 8.5 \code{step} belongs only to \code{r.contour}. Healed on attempt 2: slope $n=2{,}019{,}304$, mean 3.86452, range 0--38.6894; 122 contour lines carrying \code{cat} and \code{level}.}
+      \end{block}
+    \end{modelcolumn}
+    \begin{modelcolumn}{qwen2.5-coder:14b}{\attempts{1}{0}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.r_slope_aspect(elevation="elevation",
+                     slope="pilot_slope")
+tools.r_contour(input="elevation",
+                output="pilot_contours", step=10)
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Pass@1. Correctly split the two tools: no \code{step} on the slope call, \code{step=10} on \code{r.contour}. Exact golden match for slope $n$/min/max/mean and 122 contour lines with \code{cat} and \code{level}.}
+      \end{block}
+    \end{modelcolumn}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% CASE 3 --- pilot_tc_06
+% =============================================================================
+\slideA
+  {pilot_tc_06}{3}{1}{multi\_step}{\code{v.buffer}, \code{v.to.rast}}{5e77752cd91a}
+  {Buffer streams by 100 meters and convert the buffered vector areas into a raster map. Write the vector buffer to the vector map \map{pilot_streams_buffer_100m} and the rasterized buffer to the raster map \map{pilot_streams_buffer_raster}. Do not change the computational region.}
+  {\begin{tightitemize}
+     \item \map{pilot_streams_buffer_100m} --- vector, geometry \textbf{area}; golden 272 features.
+     \item \map{pilot_streams_buffer_raster} --- raster; golden $n=470$, min = max = mean = 1.0 (constant burn value).
+   \end{tightitemize}}
+  {\map{pilot_streams_buffer_100m} & \code{feature_count} & \code{v.info -t map=pilot_streams_buffer_100m} & $\ge 1$ feature \\
+   \map{pilot_streams_buffer_100m} & \code{geometry_type} & \code{v.info -t map=pilot_streams_buffer_100m} & \code{area} \\
+   \map{pilot_streams_buffer_raster} & \code{non_null_count} & \code{r.univar -g -r map=pilot_streams_buffer_raster} & $n \ge 1$ \\}
+
+\begin{frame}[fragile,t]
+  \frametitle{\map{pilot_tc_06} --- 7B vs 14B vs 32B Model Solutions \& Failure Analysis}
+  \caseBheader{pilot_tc_06}{100 m buffer, then rasterize}
+  \mthirtytwo{Pass@Executed \tpass\ \textbullet\ Pass@Semantic \tpass\ \textbullet\ attempts 2 \textbullet\ static 1 / runtime 0 / duplicates 0 \textbullet\ guard caught \code{distances} + \code{units}; repaired to \code{distance=100}.}
+  \begin{columns}[T,onlytextwidth]
+    \begin{modelcolumn}{qwen2.5-coder:7b}{\attempts{2}{1}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.v_buffer(input="streams",
+               output="pilot_streams_buffer_100m",
+               distance=100)
+tools.v_to_rast(input="pilot_streams_buffer_100m",
+                output="pilot_streams_buffer_raster",
+                use="cat")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Attempt 1 emitted \code{distances=100}; the wrapper exposes \code{distance}, so the static guard rejected it: \code{unknown parameter(s): distances}. The one-line repair passed: 289 buffer areas; raster $n=470$, constant 1.0. \code{use="cat"} is valid here because the buffer has a single category.}
+      \end{block}
+    \end{modelcolumn}
+    \begin{modelcolumn}{qwen2.5-coder:14b}{\attempts{2}{1}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.v_buffer(input="streams",
+               output="pilot_streams_buffer_100m",
+               distance=100)
+tools.v_to_rast(input="pilot_streams_buffer_100m",
+                output="pilot_streams_buffer_raster",
+                use="value")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Same static slip (\code{distances}) and same one-line repair. \code{use="value"} instead of \code{use="cat"} also produces 470 constant-1 cells and 289 area features. No runtime attempts; the semantic oracle passes.}
+      \end{block}
+    \end{modelcolumn}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% CASE 4 --- pilot_tc_08
+% =============================================================================
+\slideA
+  {pilot_tc_08}{4}{1}{edge\_case}{\code{r.viewshed}}{bc3c89524834}
+  {Calculate binary viewshed visibility (1 for visible, 0 for not visible) from the elevation raster starting at viewpoint coordinate 635000,216500. Write the result to the raster map \map{pilot_viewshed}. Do not change the computational region.}
+  {\begin{tightitemize}
+     \item \map{pilot_viewshed} --- raster; golden $n=810$, min 0.0, max 1.0, mean 0.0271605.
+     \item Binary contract is the edge case: only 0/1 cells are valid; \code{-b} is mandatory.
+   \end{tightitemize}}
+  {\map{pilot_viewshed} & \code{non_null_count} & \code{r.univar -g -r map=pilot_viewshed} & $n \ge 1$ \\
+   \map{pilot_viewshed} & \code{value_range} & \code{r.univar -g -r map=pilot_viewshed} & $0 \le \min,\max \le 1$ \\
+   \map{pilot_viewshed} & \code{mean} & \code{r.univar -g -r map=pilot_viewshed} & $0.0271605 \pm 5\%$ \\}
+
+\begin{frame}[fragile,t]
+  \frametitle{\map{pilot_tc_08} --- 7B vs 14B vs 32B Model Solutions \& Failure Analysis}
+  \caseBheader{pilot_tc_08}{binary viewshed, viewpoint 635000,216500}
+  \mthirtytwo{Pass@Executed \tpass\ \textbullet\ Pass@Semantic \tfail\ \textbullet\ attempts 1 \textbullet\ static 0 / runtime 0 / duplicates 0 \textbullet\ identical omission of \code{flags="b"}; same 89.79--180.0 range, mean 94.81.}
+  \begin{columns}[T,onlytextwidth]
+    \begin{modelcolumn}{qwen2.5-coder:7b}{\attempts{1}{0}{0}{0}}{\vpassfail}
+      \begin{lstlisting}[style=grasscode]
+tools.r_viewshed(input="elevation",
+                 output="pilot_viewshed",
+                 coordinates="635000,216500")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Executed cleanly but omitted the binary flag. Without \code{flags="b"}, \code{r.viewshed} does not write 0/1 visibility: observed range 89.7900--180.0, mean 94.8088, $n=22$, versus expected 0--1, mean 0.0271605, $n=810$. Both raster assertions fail. Semantic failures are report-only --- no repair was attempted and no budget was consumed.}
+      \end{block}
+    \end{modelcolumn}
+    \begin{modelcolumn}{qwen2.5-coder:14b}{\attempts{1}{0}{0}{0}}{\vpassfail}
+      \begin{lstlisting}[style=grasscode]
+tools.r_viewshed(input="elevation",
+                 output="pilot_viewshed",
+                 coordinates="635000,216500")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Identical defect and identical observed values: missing \code{flags="b"} (the golden script passes \code{flags="b"}). Model scale did not repair the semantic contract. This is the only semantic failure common to every pilot run; it is reported, never auto-repaired.}
+      \end{block}
+    \end{modelcolumn}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% CASE 5 --- pilot_tc_09
+% =============================================================================
+\slideA
+  {pilot_tc_09}{5}{1}{edge\_case}{\code{r.mapcalc}}{f04ae33fc01b}
+  {Multiply the elevation raster by 2 using raster map calculation. Write the result to the raster map \map{pilot_elevation_double}. Do not change the computational region.}
+  {\begin{tightitemize}
+     \item \map{pilot_elevation_double} --- raster; golden $n=810$, min 115.22495, max 304.52536, mean 220.97561.
+     \item Expected range is taken from the independent golden execution, not from candidate output.
+   \end{tightitemize}}
+  {\map{pilot_elevation_double} & \code{non_null_count} & \code{r.univar -g -r map=pilot_elevation_double} & $n \ge 1$ \\
+   \map{pilot_elevation_double} & \code{value_range} & \code{r.univar -g -r map=pilot_elevation_double} & golden $[115.22495, 304.52536]$ \\
+   \map{pilot_elevation_double} & \code{mean} & \code{r.univar -g -r map=pilot_elevation_double} & $220.97561 \pm 1\%$ \\}
+
+\begin{frame}[fragile,t]
+  \frametitle{\map{pilot_tc_09} --- 7B vs 14B vs 32B Model Solutions \& Failure Analysis}
+  \caseBheader{pilot_tc_09}{elevation $\times 2$ with \code{r.mapcalc}}
+  \mthirtytwo{Pass@Executed \tpass\ \textbullet\ Pass@Semantic \tpass\ \textbullet\ attempts 1 \textbullet\ static 0 / runtime 0 / duplicates 0 \textbullet\ same one-line \code{r.mapcalc} expression; exact golden stats.}
+  \begin{columns}[T,onlytextwidth]
+    \begin{modelcolumn}{qwen2.5-coder:7b}{\attempts{1}{0}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.r_mapcalc(
+    expression="pilot_elevation_double = elevation * 2")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Pass@1. Expression is exactly the requested map calculation. Observed $n=810$, min 115.22495, max 304.52536, mean 220.97561: zero delta from the golden raster on all three statistics.}
+      \end{block}
+    \end{modelcolumn}
+    \begin{modelcolumn}{qwen2.5-coder:14b}{\attempts{1}{0}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.r_mapcalc(
+    expression="pilot_elevation_double = elevation * 2")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Pass@1, byte-equivalent semantics. The 14B model uses the same expression and reproduces the golden $n$/min/max/mean exactly; no repair or extra map was produced.}
+      \end{block}
+    \end{modelcolumn}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% CASE 6 --- pilot_tc_12
+% =============================================================================
+\slideA
+  {pilot_tc_12}{6}{2}{single\_tool}{\code{r.relief}}{ee12ebf2d681}
+  {Compute shaded relief from the elevation raster with sun azimuth 315 and sun altitude 45. Write the result to the raster map \map{pilot_relief}. Do not change the computational region.}
+  {\begin{tightitemize}
+     \item \map{pilot_relief} --- raster; golden $n=700$, min 175.0, max 184.0, mean 179.25571.
+     \item Assertion range is the full 8-bit relief domain $[0,255]$; the golden statistics are tighter.
+   \end{tightitemize}}
+  {\map{pilot_relief} & \code{non_null_count} & \code{r.univar -g -r map=pilot_relief} & $n \ge 1$ \\
+   \map{pilot_relief} & \code{value_range} & \code{r.univar -g -r map=pilot_relief} & $0 \le \min,\max \le 255$ \\
+   \map{pilot_relief} & \code{mean} & \code{r.univar -g -r map=pilot_relief} & $179.25571 \pm 1\%$ \\}
+
+\begin{frame}[fragile,t]
+  \frametitle{\map{pilot_tc_12} --- 7B vs 14B vs 32B Model Solutions \& Failure Analysis}
+  \caseBheader{pilot_tc_12}{shaded relief, azimuth 315, altitude 45}
+  \mthirtytwo{Pass@Executed \tpass\ \textbullet\ Pass@Semantic \tpass\ \textbullet\ attempts 1 \textbullet\ static 0 / runtime 0 / duplicates 0 \textbullet\ same numeric \code{azimuth=315}, \code{altitude=45} call.}
+  \begin{columns}[T,onlytextwidth]
+    \begin{modelcolumn}{qwen2.5-coder:7b}{\attempts{1}{0}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.r_relief(input="elevation",
+               output="pilot_relief",
+               azimuth=315, altitude=45)
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Pass@1. Sun angles are passed as numeric keyword arguments, not flags or strings. Observed $n=700$, range 175--184, mean 179.25571; all assertions pass and the mean is an exact golden match.}
+      \end{block}
+    \end{modelcolumn}
+    \begin{modelcolumn}{qwen2.5-coder:14b}{\attempts{1}{0}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.r_relief(input="elevation",
+               output="pilot_relief",
+               azimuth=315, altitude=45)
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Pass@1 and exact golden statistics. No unnecessary region change, no extra output, no repair. Single-tool tier-2 case confirms all three models handle the simple schema.}
+      \end{block}
+    \end{modelcolumn}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% CASE 7 --- pilot_tc_14
+% =============================================================================
+\slideA
+  {pilot_tc_14}{7}{2}{single\_tool}{\code{v.clean}}{0c0e87313e6e}
+  {Clean the road network vector by removing duplicate line segments and snapping nodes with a 1-meter threshold. Write the cleaned roads to the vector map \map{pilot_roads_clean}. Do not change the computational region.}
+  {\begin{tightitemize}
+     \item \map{pilot_roads_clean} --- vector, geometry \textbf{line}; golden 361 features.
+     \item Golden columns: \code{cat}, \code{MAJORRDS_}, \code{ROAD_NAME}, \code{MULTILANE}, \code{PROPYEAR}, \code{OBJECTID}, \code{SHAPE_LEN}; oracle requires \code{cat}, \code{ROAD_NAME}.
+   \end{tightitemize}}
+  {\map{pilot_roads_clean} & \code{feature_count} & \code{v.info -t map=pilot_roads_clean} & $\ge 1$ feature \\
+   \map{pilot_roads_clean} & \code{geometry_type} & \code{v.info -t map=pilot_roads_clean} & \code{line} \\
+   \map{pilot_roads_clean} & \code{required_columns} & \code{v.info -c map=pilot_roads_clean} & \code{cat}, \code{ROAD_NAME} \\}
+
+\begin{frame}[fragile,t]
+  \frametitle{\map{pilot_tc_14} --- 7B vs 14B vs 32B Model Solutions \& Failure Analysis}
+  \caseBheader{pilot_tc_14}{clean roads: duplicate segments + 1 m snap}
+  \mthirtytwo{Pass@Executed \tfail\ \textbullet\ Pass@Semantic \tne\ \textbullet\ attempts 3 \textbullet\ static 0 / runtime 2 / duplicates 1 \textbullet\ tried \code{rm_duplicates} then \code{rm_dups}; attempt 3 rejected as a duplicate.}
+  \begin{columns}[T,onlytextwidth]
+    \begin{modelcolumn}{qwen2.5-coder:7b}{\attempts{3}{0}{2}{1}}{\vfailne}
+      \begin{lstlisting}[style=grasscode]
+tools.v_clean(input="roadsmajor",
+              output="roadsmajor_clean",
+              tool="rmv", threshold=1)
+tools.v_clean(input="roadsmajor_clean",
+              output="pilot_roads_clean",
+              tool="snap", threshold=1)
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Never executed. \code{rmv} is not a valid \code{v.clean} tool: \code{ERROR: Value <rmv> out of range for parameter <tool>}. The retry removed \code{threshold} but kept \code{rmv}; attempt 3 was AST-identical (digest \code{b304e0c0}) and rejected before execution. Correct tokens include \code{rmdupl}, \code{snap}, or the golden \code{break,snap}.}
+      \end{block}
+    \end{modelcolumn}
+    \begin{modelcolumn}{qwen2.5-coder:14b}{\attempts{3}{0}{2}{1}}{\vfailne}
+      \begin{lstlisting}[style=grasscode]
+tools.v_clean(input="roadsmajor",
+              output="pilot_roads_clean",
+              tool="break")
+tools.v_edit(map="pilot_roads_clean",
+             tool="snap", threshold="1.0")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Never executed, different root cause. Attempt 1 mixed \code{v_clean(tool="break")} with \code{v_edit(tool="snap")}; \code{v.edit} requires a feature selection (\code{cats/ids/coords/bbox/where}). Attempt 2 added \code{v_out_ogr} (an external file, not a GRASS map); attempt 3 was a duplicate. \code{Pass@Semantic} is N/E because no map existed to probe.}
+      \end{block}
+    \end{modelcolumn}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% CASE 8 --- pilot_tc_18
+% =============================================================================
+\slideA
+  {pilot_tc_18}{8}{2}{single\_tool}{\code{v.dissolve}}{29ca5e38be93}
+  {Dissolve adjacent geology polygons that share the same GEO\_NAME attribute. Write the dissolved areas to the vector map \map{pilot_geology_dissolved}. Do not change the computational region.}
+  {\begin{tightitemize}
+     \item \map{pilot_geology_dissolved} --- vector, geometry \textbf{area}; golden 1{,}830 features.
+     \item Required columns: \code{cat}, \code{GEO_NAME} (attribute carrying the dissolve key).
+   \end{tightitemize}}
+  {\map{pilot_geology_dissolved} & \code{feature_count} & \code{v.info -t map=pilot_geology_dissolved} & $\ge 1$ feature \\
+   \map{pilot_geology_dissolved} & \code{geometry_type} & \code{v.info -t map=pilot_geology_dissolved} & \code{area} \\
+   \map{pilot_geology_dissolved} & \code{required_columns} & \code{v.info -c map=pilot_geology_dissolved} & \code{cat}, \code{GEO_NAME} \\}
+
+\begin{frame}[fragile,t]
+  \frametitle{\map{pilot_tc_18} --- 7B vs 14B vs 32B Model Solutions \& Failure Analysis}
+  \caseBheader{pilot_tc_18}{dissolve geology by GEO\_NAME}
+  \mthirtytwo{Pass@Executed \tpass\ \textbullet\ Pass@Semantic \tpass\ \textbullet\ attempts 1 \textbullet\ static 0 / runtime 0 / duplicates 0 \textbullet\ same \code{v.dissolve} call as 14B; 1{,}830 areas carry \code{GEO_NAME}.}
+  \begin{columns}[T,onlytextwidth]
+    \begin{modelcolumn}{qwen2.5-coder:7b}{\attempts{1}{0}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.v_in_region(output="region_polygon")
+tools.v_dissolve(input="geology", layer="1",
+                 column="GEO_NAME",
+                 output="pilot_geology_dissolved")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Pass@1, with a harmless detour: \code{v_in_region} created an unused \map{region_polygon}, but the declared output is correct: 1{,}830 areas, geometry \code{area}, columns \code{cat}/\code{GEO_NAME}. The oracle does not penalize extra maps.}
+      \end{block}
+    \end{modelcolumn}
+    \begin{modelcolumn}{qwen2.5-coder:14b}{\attempts{1}{0}{0}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.v_dissolve(input="geology",
+                 output="pilot_geology_dissolved",
+                 column="GEO_NAME")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Pass@1 with the minimal correct call. No extra region vector, 1{,}830 dissolved areas, and the required \code{cat}/\code{GEO_NAME} columns. Cleaner script, same semantic verdict.}
+      \end{block}
+    \end{modelcolumn}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% CASE 9 --- pilot_tc_32
+% =============================================================================
+\slideA
+  {pilot_tc_32}{9}{2}{multi\_step}{\code{r.slope_aspect}, \code{r.reclass}, \code{r.to.vect}}{5e5b946f2bcd}
+  {Calculate slope from the elevation raster, reclassify slopes greater than 15 degrees into steep areas, and convert the steep areas to vector polygons. Write the slope to the raster map \map{pilot_steep_slope} and the steep polygons to the vector map \map{pilot_steep}. Do not change the computational region.}
+  {\begin{tightitemize}
+     \item \map{pilot_steep_slope} --- raster; golden $n=2{,}019{,}304$, min 0.0, max 38.6894, mean 3.86452.
+     \item \map{pilot_steep} --- vector / area; golden 1 feature; columns \code{cat}, \code{value}.
+   \end{tightitemize}}
+  {\map{pilot_steep_slope} & \code{non_null_count} & \code{r.univar -g -r map=pilot_steep_slope} & $n \ge 1$ \\
+   \map{pilot_steep_slope} & \code{value_range} & \code{r.univar -g -r map=pilot_steep_slope} & $0 \le \min,\max \le 90$ \\
+   \map{pilot_steep_slope} & \code{mean} & \code{r.univar -g -r map=pilot_steep_slope} & $3.864522 \pm 1\%$ \\
+   \map{pilot_steep} & \code{feature_count} & \code{v.info -t map=pilot_steep} & $\ge 1$ feature \\
+   \map{pilot_steep} & \code{geometry_type} & \code{v.info -t map=pilot_steep} & \code{area} \\
+   \map{pilot_steep} & \code{required_columns} & \code{v.info -c map=pilot_steep} & \code{cat} \\}
+
+\begin{frame}[fragile,t]
+  \frametitle{\map{pilot_tc_32} --- 7B vs 14B vs 32B Model Solutions \& Failure Analysis}
+  \caseBheader{pilot_tc_32}{slope $\to$ reclass $>15^\circ$ $\to$ polygons}
+  \mthirtytwo{Pass@Executed \tfail\ \textbullet\ Pass@Semantic \tne\ \textbullet\ attempts 3 \textbullet\ static 0 / runtime 2 / duplicates 0 \textbullet\ output \code{steep_areas} (wrong) and 3 inline rule variants; all failed.}
+  \begin{columns}[T,onlytextwidth]
+    \begin{modelcolumn}{qwen2.5-coder:7b}{\attempts{3}{0}{2}{1}}{\vfailne}
+      \begin{lstlisting}[style=grasscode]
+tools.r_slope_aspect(elevation="elevation",
+                      slope="pilot_slope")
+tools.r_reclass(input="pilot_slope",
+                output="pilot_steep_slope",
+                rules="15 15 1,15 90 0")
+tools.r_to_vect(input="pilot_steep_slope",
+                output="pilot_steep", type="polygon")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Never executed. Two independent defects: slope was written to \map{pilot_slope}, not the required \map{pilot_steep_slope}; and \code{r.reclass} treats \code{rules} as a file path, so the inline string produced \code{Cannot open rules file <15 15 1,15 90 0>}. Attempt 2 was an AST duplicate; the attempt-3 pivot repeated the invalid rules.}
+      \end{block}
+    \end{modelcolumn}
+    \begin{modelcolumn}{qwen2.5-coder:14b}{\attempts{3}{0}{2}{1}}{\vfailne}
+      \begin{lstlisting}[style=grasscode]
+tools.r_slope_aspect(elevation="elevation",
+                      slope="pilot_steep_slope")
+tools.r_reclass(input="pilot_steep_slope",
+                output="pilot_steep_reclassified",
+                rules="0:15:0\n15.1:*:1")
+tools.r_to_vect(input="pilot_steep_reclassified",
+                output="pilot_steep", type="area")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Never executed. The slope output name is correct, but the inline multiline rules string is still passed as a filename: \code{Cannot open rules file <0:15:0 ...>}. Attempt 2 was an AST duplicate; attempt 3 added \code{overwrite=True} but kept the same invalid rules. Golden solution writes a rules file with \code{0 thru 15 = NULL} and \code{* = 1}.}
+      \end{block}
+    \end{modelcolumn}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% CASE 10 --- pilot_tc_33
+% =============================================================================
+\slideA
+  {pilot_tc_33}{10}{2}{multi\_step}{\code{v.to.rast}, \code{r.grow.distance}}{af21c4ffbc47}
+  {Convert the hospitals vector points into a raster map and calculate the minimum Euclidean distance from each cell to the nearest hospital. Write the hospitals raster to the raster map \map{pilot_hospitals_raster} and the distance surface to the raster map \map{pilot_distance}. Do not change the computational region.}
+  {\begin{tightitemize}
+     \item \map{pilot_hospitals_raster} --- raster; golden $n=157$, constant 1.0.
+     \item \map{pilot_distance} --- raster; golden $n=1{,}010{,}600$, min 0.0, max 161{,}505.4179, mean 40{,}470.4764.
+   \end{tightitemize}}
+  {\map{pilot_hospitals_raster} & \code{non_null_count} & \code{r.univar -g -r map=pilot_hospitals_raster} & $n \ge 1$ \\
+   \map{pilot_distance} & \code{non_null_count} & \code{r.univar -g -r map=pilot_distance} & $n \ge 1$ \\
+   \map{pilot_distance} & \code{value_range} & \code{r.univar -g -r map=pilot_distance} & golden $[0, 161505.4179]$ \\
+   \map{pilot_distance} & \code{mean} & \code{r.univar -g -r map=pilot_distance} & $40470.4764 \pm 1\%$ \\}
+
+\begin{frame}[fragile,t]
+  \frametitle{\map{pilot_tc_33} --- 7B vs 14B vs 32B Model Solutions \& Failure Analysis}
+  \caseBheader{pilot_tc_33}{hospitals $\to$ raster $\to$ Euclidean distance}
+  \mthirtytwo{Pass@Executed \tpass\ \textbullet\ Pass@Semantic \tpass\ \textbullet\ attempts 1 \textbullet\ static 0 / runtime 0 / duplicates 0 \textbullet\ solved with \code{use="val"}, \code{value=1}; no pivot needed.}
+  \begin{columns}[T,onlytextwidth]
+    \begin{modelcolumn}{qwen2.5-coder:7b}{\attempts{3}{0}{2}{1}}{\vfailne}
+      \begin{lstlisting}[style=grasscode]
+tools.v_to_rast(input="hospitals",
+                 output="pilot_hospitals_raster",
+                 use="attr", value=1)
+tools.r_grow_distance(input="pilot_hospitals_raster",
+                      distance="pilot_distance",
+                      metric="euclidean")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Never executed. \code{use="attr"} requires a \code{column=}; omitting it raises \code{Column parameter missing (or use value parameter)}. The retry dropped \code{value} but kept \code{use="attr"}; attempt 3 was AST-identical (digest \code{5fe5cda3}) and rejected before execution. No hospital raster or distance surface existed to assert.}
+      \end{block}
+    \end{modelcolumn}
+    \begin{modelcolumn}{qwen2.5-coder:14b}{\attempts{2}{0}{1}{0}}{\vpass}
+      \begin{lstlisting}[style=grasscode]
+tools.v_to_rast(input="hospitals",
+                 output="pilot_hospitals_raster",
+                 use="value", value=1)
+tools.r_grow_distance(input="pilot_hospitals_raster",
+                      distance="pilot_distance",
+                      metric="euclidean")
+      \end{lstlisting}
+      \vspace{0.4mm}
+      \begin{block}{Failure diagnosis / comparative note}
+        {\fontsize{6.95}{8.3}\selectfont Attempt 1 hit the same \code{use="attr"} error. Healed at runtime on attempt 2 with \code{use="value", value=1}: 157 hospital cells and a distance surface with $n=1{,}010{,}600$, range 0--161{,}505.4179, mean 40{,}470.4764 --- an exact golden match. This is the clearest 14B runtime-repair gain.}
+      \end{block}
+    \end{modelcolumn}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 21 --- 32B CROSS-MODEL RESULTS
+% =============================================================================
+\begin{frame}[fragile,t]
+  \frametitle{32B Cross-Model Results --- Same Coverage, Different Path}
+  {\fontsize{7.0}{8.45}\selectfont
+   \textbf{qwen2.5-coder:32b}: \textbf{8/10} Pass@Executed, \textbf{7/10} Pass@Semantic --- equal to 14B, but \textbf{7/10 Pass@1} (14B 6/10, 7B 5/10) and one fewer repair.}
+  \vspace{1.0mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.57\linewidth}
+      {\fontsize{6.35}{7.5}\selectfont
+       \setlength{\tabcolsep}{2pt}%
+       \renewcommand{\arraystretch}{1.0}%
+       \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.55cm}
+                         >{\centering\arraybackslash}p{1.35cm}
+                         >{\centering\arraybackslash}p{1.35cm}
+                         >{\centering\arraybackslash}p{1.35cm}
+                         >{\raggedright\arraybackslash}p{2.2cm}@{}}
+        \rowcolor{grassdark}%
+        \textcolor{white}{\bfseries Case} & \textcolor{white}{\bfseries 7B} &
+        \textcolor{white}{\bfseries 14B} & \textcolor{white}{\bfseries 32B} &
+        \textcolor{white}{\bfseries 32B att. (s/r/d)} \\
+        \map{pilot_tc_01} & \tpass/\tpass & \tpass/\tpass & \tpass/\tpass & 1 (0/0/0) \\
+        \rowcolor{grasslight!40}%
+        \map{pilot_tc_05} & \tpass/\tpass & \tpass/\tpass & \tpass/\tpass & 1 (0/0/0) \\
+        \map{pilot_tc_06} & \tpass/\tpass & \tpass/\tpass & \tpass/\tpass & 2 (1/0/0) \\
+        \rowcolor{grasslight!40}%
+        \map{pilot_tc_08} & \tpass/\tfail & \tpass/\tfail & \tpass/\tfail & 1 (0/0/0) \\
+        \map{pilot_tc_09} & \tpass/\tpass & \tpass/\tpass & \tpass/\tpass & 1 (0/0/0) \\
+        \rowcolor{grasslight!40}%
+        \map{pilot_tc_12} & \tpass/\tpass & \tpass/\tpass & \tpass/\tpass & 1 (0/0/0) \\
+        \map{pilot_tc_14} & \tfail/\tne & \tfail/\tne & \tfail/\tne & 3 (0/2/1) \\
+        \rowcolor{grasslight!40}%
+        \map{pilot_tc_18} & \tpass/\tpass & \tpass/\tpass & \tpass/\tpass & 1 (0/0/0) \\
+        \map{pilot_tc_32} & \tfail/\tne & \tfail/\tne & \tfail/\tne & 3 (0/2/0) \\
+        \rowcolor{grasslight!40}%
+        \map{pilot_tc_33} & \tfail/\tne & \tpass/\tpass & \tpass/\tpass & 1 (0/0/0) \\
+       \end{tabular}}
+    \end{column}
+    \begin{column}{0.41\linewidth}
+      {\fontsize{6.55}{7.95}\selectfont
+       \begin{tightitemize}
+         \item \textbf{Same final coverage, better first try.} 32B solves \map{pilot_tc_33} on attempt 1 with \code{use="val"}, \code{value=1}; 14B needed a runtime pivot and 7B exhausted its budget.
+         \item \textbf{The same hard failures persist.} \map{pilot_tc_14} and \map{pilot_tc_32} still fail execution, and \map{pilot_tc_08} is still the only semantic miss. All three models omit \code{flags="b"}.
+         \item \textbf{Scale is not the lever.} 14B$\to$32B adds no semantic case. The remaining gap is tool-contract knowledge and the absence of feedback from the semantic oracle.
+       \end{tightitemize}}
+    \end{column}
+  \end{columns}
+  \vspace{1.0mm}
+  {\fontsize{6.35}{7.7}\selectfont
+   \textbf{32B failure fingerprints.} \map{pilot_tc_14}: \code{tool="rm_duplicates"} then \code{tool="rm_dups"}; attempt 3 reverted and was rejected as a duplicate. \map{pilot_tc_32}: renamed the raster \code{steep_areas} and tried three inline \code{rules=} strings; \code{r.reclass} requires a rules file.}
+  \vspace{1.2mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.49\linewidth}
+      {\fontsize{6.0}{7.1}\selectfont\color{slate}\textbf{32B \map{pilot_tc_14}: enum guesses, then a duplicate}}
+      \begin{lstlisting}[style=grasscode,basicstyle=\ttfamily\fontsize{5.3}{6.3}\selectfont]
+tools.v_clean(input="roadsmajor",
+    output="pilot_roads_clean",
+    tool="rm_duplicates")  # out of range
+tools.v_edit(map="pilot_roads_clean",
+    tool="snap", threshold="1")
+# attempt 2: rm_dups; attempt 3: duplicate
+      \end{lstlisting}
+    \end{column}
+    \begin{column}{0.49\linewidth}
+      {\fontsize{6.0}{7.1}\selectfont\color{slate}\textbf{32B \map{pilot_tc_32}: renamed output + inline rules}}
+      \begin{lstlisting}[style=grasscode,basicstyle=\ttfamily\fontsize{5.3}{6.3}\selectfont]
+tools.r_slope_aspect(elevation="elevation",
+    slope="pilot_steep_slope", min_slope=15)
+tools.r_reclass(input="pilot_steep_slope",
+    output="steep_areas",
+    rules="-15 thru 15 = 0\n15 thru 90 = 1")
+tools.r_to_vect(input="steep_areas",
+    output="pilot_steep", type="area")
+      \end{lstlisting}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+% SLIDE 22 --- WHAT WOULD MAKE THE MODEL SOLVE THE FAILED CASES
+% =============================================================================
+\begin{frame}[t,shrink=3]
+  \frametitle{What Would Make the Model Solve the Failed Cases}
+  {\fontsize{7.0}{8.45}\selectfont
+   All unsolved case--model pairs reduce to four tool-contract gaps; none requires a larger model, and all four are enforceable.}
+  \vspace{0.9mm}
+  {\fontsize{6.25}{7.5}\selectfont
+   \setlength{\tabcolsep}{2.2pt}%
+   \renewcommand{\arraystretch}{1.02}%
+   \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.65cm}
+                     >{\raggedright\arraybackslash}p{2.45cm}
+                     >{\raggedright\arraybackslash}p{4.3cm}
+                     >{\raggedright\arraybackslash}p{4.6cm}@{}}
+     \rowcolor{grassdark}%
+     \textcolor{white}{\bfseries Failure signature} & \textcolor{white}{\bfseries Observed in} &
+     \textcolor{white}{\bfseries Root cause in the current harness} &
+     \textcolor{white}{\bfseries Concrete fix} \\
+     \textbf{Flag semantics missing} & \map{pilot_tc_08} (7B/14B/32B) &
+       \code{flags} is filtered out of RAG signatures and examples, so \code{-b} is never shown &
+       Restore flags and a binary-viewshed exemplar; post-run check that values are in $[0,1]$ \\
+     \rowcolor{grasslight!40}%
+     \textbf{Tool enum / selection} & \map{pilot_tc_14} (7B/14B/32B), \map{pilot_tc_33} (7B) &
+       KB stores signatures, not allowed values; \code{validate_api} checks names/required only &
+       Enum and conditional checks (\code{tool}; \code{use="attr"} $\Rightarrow$ \code{column}); inject allowed values on repair \\
+     \textbf{Rules file vs inline} & \map{pilot_tc_32} (7B/14B/32B) &
+       \code{r.reclass} expects a file path; models pass \code{thru} text with newlines &
+       Wrapper accepts a rules list and writes a temp file; reject newlines in path arguments \\
+     \rowcolor{grasslight!40}%
+     \textbf{Exact contract drift} & \map{pilot_tc_32} (32B), \map{pilot_tc_06} (7B/14B/32B) &
+       Output names are not checked; plural or extra parameters are guessed &
+       Inject declared output names and an exact-parameter checklist; fail closed before execution \\
+   \end{tabular}\par}
+  \vspace{2.0mm}
+  {\fontsize{6.4}{7.8}\selectfont
+   \textbf{Rollout order.} \textbf{1 Ground} --- restore \code{flags}, add canonical \code{r.viewshed} and rules-file examples, inject declared outputs and enum values.
+   \textbf{2 Guard} --- extend \code{validate_api} to enums, conditionals, path-vs-inline, and output names; reject before GRASS.
+   \textbf{3 Repair} --- add a separate, opt-in assertion-repair loop fed by observed vs expected, and materialize rules lists in the tool wrapper.}
+  \vspace{0.6mm}
+  {\fontsize{6.4}{7.8}\selectfont
+   \textbf{Pilot ceiling if all four signatures are eliminated:} 7B 7/6 $\to$ 10/10 E/S; 14B and 32B 8/7 $\to$ 10/10. This is an upper bound for this pilot, not a measured result; the \code{flags="b"} fix alone adds one semantic case per model.}
+\end{frame}
+
+% =============================================================================
+% SLIDE 23 --- STATEFUL SELF-HEALING MEMORY
+% =============================================================================
+\begin{frame}[fragile,t]
+  \frametitle{Stateful Self-Healing Memory --- Closing the 69\% No-Op Loop}
+  \begin{alertblock}{Problem addressed: stateless repair repeated byte-identical code}
+    {\fontsize{7.0}{8.4}\selectfont
+     Gate 2 diagnostics: \textbf{37 of 54 repair turns (69\%)} were byte-identical, and \textbf{14 of 27} failed cases never changed code. With only the last error in context, the model regenerated the same program and burned budget without changing the outcome.}
+  \end{alertblock}
+  \vspace{-0.2mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.495\linewidth}
+      \begin{block}{Sequential context: \code{attempt_history} in \code{healing.py}}
+        {\fontsize{6.75}{8.05}\selectfont
+        \begin{tightitemize}
+          \item One ordered \code{RepairTurn} per candidate, spanning static and runtime tiers --- history survives tier boundaries.
+          \item Records ordinal, tier, emitted code, failure mode, exact error excerpt, stage, duplicate flag.
+          \item Prompt carries the full history plus \emph{``DO NOT repeat previous scripts or failed parameter combinations.''}
+          \item Bounded: 6{,}000-char context; older code becomes a 12-char SHA-256 plus a $\le$600-char excerpt; newest code stays full.
+        \end{tightitemize}}
+      \end{block}
+    \end{column}
+    \begin{column}{0.485\linewidth}
+      \begin{block}{Duplicate rejection and knowledge-base pivot}
+        {\fontsize{6.75}{8.05}\selectfont
+        \begin{tightitemize}
+          \item Pre-execution gate computes \code{byte_digest} (SHA-256 of normalized source) and \code{ast_digest} (SHA-256 of a docstring-stripped, attribute-free AST).
+          \item A match on \emph{either} digest against \emph{any} prior attempt --- including the other tier --- is a duplicate; formatting/comment-only changes are caught by AST.
+          \item Duplicates never execute: \code{no_op_duplicate}, charged to the producing tier, zero stdout/stderr, no maps.
+          \item Pivot injects the failing tool's knowledge-base parameter table and demands a new approach; duplicate pivot or exhausted budget ends as an unresolved no-op.
+        \end{tightitemize}}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{-0.4mm}
+  \begin{exampleblock}{Pilot evidence: duplicates are rejected, not re-executed}
+    {\fontsize{6.5}{7.75}\selectfont
+     \textbf{7B:} 3 rejected, 1 pivot-resolved; \textbf{14B:} 2 rejected, 1 pivot-resolved; \textbf{32B:} 1 rejected, 0 pivots --- \textbf{0} executed duplicates in all runs. 14B \map{pilot_tc_33} pivoted to \code{use="value", value=1} and passed; 7B \map{pilot_tc_32} repeated invalid inline rules; 32B \map{pilot_tc_14} reverted to its first script and was rejected as a duplicate.}
+  \end{exampleblock}
+\end{frame}
+
+% =============================================================================
+% SLIDE 22 --- TWO-TIER RETRY BUDGET
+% =============================================================================
+\begin{frame}[t,shrink=6]
+  \frametitle{Two-Tier Retry Budget --- Static Guard vs Runtime Sandbox}
+  \begin{center}
+  \begin{tikzpicture}[
+      node distance=3.6mm,
+      box/.style={draw=grassdark!70,fill=grasslight,rounded corners=1.2pt,
+                  inner sep=2.2pt,font=\fontsize{6.4}{7.4}\selectfont,text=slate},
+      lab/.style={font=\fontsize{5.7}{6.6}\selectfont,text=slate},
+      arr/.style={-{Latex[length=1.4mm]},draw=grassdark,line width=0.45pt}]
+    \node[box] (gen) {generate};
+    \node[box,right=of gen] (static) {\textbf{AST / static guard}};
+    \node[box,right=of static] (sandbox) {\textbf{runtime sandbox}};
+    \node[box,right=of sandbox] (sem) {\textbf{semantic oracle}};
+    \node[box,right=of sem] (report) {report};
+    \draw[arr] (gen) -- (static);
+    \draw[arr] (static) -- node[above=2.6mm,lab]{script} (sandbox);
+    \draw[arr] (sandbox) -- node[above=2.6mm,lab]{maps} (sem);
+    \draw[arr] (sem) -- (report);
+    \node[below=0.6mm of static,lab] {milliseconds, zero GRASS};
+    \node[below=0.6mm of sandbox,lab] {\code{--tmp-mapset}, isolated};
+    \node[below=0.6mm of sem,lab] {report-only, never repairs};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{-0.8mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.495\linewidth}
+      \begin{alertblock}{Tier 1 --- AST / static guard (ms, no GRASS)}
+        {\fontsize{7.0}{8.35}\selectfont
+        \begin{tightitemize}
+          \item Python syntax and AST-parse failures.
+          \item Forbidden imports/interfaces: \code{subprocess}, \code{os.system}, \code{os.popen}, legacy \code{grass.script.run_command}, \code{gs.run_command}.
+          \item Unknown tool, unknown or misspelled parameter, output-contract and schema slips --- e.g.\ \code{distances} vs \code{distance}, \code{step} on the wrong tool.
+          \item Runs before any GRASS process; default 2 repairs per case. A static failure produced during runtime repair is charged to runtime but still never launches GRASS.
+        \end{tightitemize}}
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.495\linewidth}
+      \begin{exampleblock}{Tier 2 --- runtime execution sandbox}
+        {\fontsize{7.0}{8.35}\selectfont
+        \begin{tightitemize}
+          \item \code{grass --tmp-mapset <project> --exec python3 <script>}: headless, disposable mapset; the persistent mapset is never mutated.
+          \item Consumes a runtime attempt only for a non-zero exit, timeout, or missing/empty declared map output.
+          \item Never refills or consumes the static tier; default 2 repairs per case. Semantic assertion failures never enter this tier; the assertion-repair loop proposed previously is a separate, opt-in tier.
+        \end{tightitemize}}
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+  \vspace{0.2mm}
+  \begin{block}{CLI surface and metric separation}
+    {\fontsize{6.9}{8.25}\selectfont
+    \begin{columns}[T,onlytextwidth]
+      \begin{column}{0.50\linewidth}
+        \begin{tightitemize}
+          \item \code{--max-retries N}: shorthand that sets \emph{both} tiers.
+          \item \code{--max-static-retries N} and \code{--max-runtime-retries N}: independent overrides, precedence over the shorthand; default 2 each; 0 disables a tier.
+          \item Maximum candidates per case $= 1 + N_{\text{static}} + N_{\text{runtime}}$.
+        \end{tightitemize}
+      \end{column}
+      \begin{column}{0.48\linewidth}
+        \begin{tightitemize}
+          \item \textbf{Pass@Executed}: script completed and produced the declared maps.
+          \item \textbf{Pass@Semantic}: every \code{r.univar}/\code{v.info} assertion passed --- an independent, report-only oracle.
+          \item Pilot E/S: 7B \textbf{70/60}, 14B \textbf{80/70}, 32B \textbf{80/70}; static 2/1/1, runtime 6/5/4 used; 0 accepted duplicates.
+        \end{tightitemize}
+      \end{column}
+    \end{columns}}
+  \end{block}
+\end{frame}
+
+\end{document}
