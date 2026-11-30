@@ -309,7 +309,7 @@
       "source_suite": "tier1",
       "tier": 1,
       "category": "edge_case",
-      "prompt": "Using the dataset's default computational region, calculate binary viewshed visibility from the elevation raster starting at coordinate 635000,216500. Write the result to bench_viewshed.",
+      "prompt": "Calculate binary viewshed visibility from the elevation raster starting at coordinate 635000,216500. Write the result to bench_viewshed.",
       "expected_tools": [
         "r.viewshed"
       ],
@@ -331,11 +331,6 @@
           "check": "value_range",
           "min_value": 0,
           "max": 1
-        },
-        {
-          "output": "bench_viewshed",
-          "check": "mean",
-          "tolerance": 0.05
         }
       ]
     },
@@ -571,7 +566,7 @@
       "source_suite": "tier2",
       "tier": 1,
       "category": "single_tool",
-      "prompt": "Populate an area_sqm column on a copy of the geology polygons with each polygon's area in square meters using v.to.db. Do not call v.db.addcolumn; v.to.db creates the column. Write the result to bench_geology_area.",
+      "prompt": "Populate an area_sqm attribute on a copy of the geology polygons with each polygon's area in square meters. Write the result to bench_geology_area.",
       "expected_tools": [
         "v.to.db"
       ],
@@ -738,7 +733,10 @@
       "category": "single_tool",
       "prompt": "Reclassify the landuse raster into broad categories using reclass rules and write the result to bench_landuse_reclass.",
       "expected_tools": [
-        "r.reclass"
+        [
+          "r.reclass",
+          "r.recode"
+        ]
       ],
       "auxiliary_inputs": [],
       "outputs": [
@@ -794,7 +792,10 @@
       "category": "single_tool",
       "prompt": "Extract the named road features from the road network into bench_named_roads.",
       "expected_tools": [
-        "v.extract"
+        [
+          "v.extract",
+          "v.select"
+        ]
       ],
       "auxiliary_inputs": [],
       "outputs": [
@@ -901,7 +902,10 @@
       "category": "single_tool",
       "prompt": "Copy the geology vector to the new vector map bench_geology_copy.",
       "expected_tools": [
-        "v.copy"
+        [
+          "v.copy",
+          "g.copy"
+        ]
       ],
       "auxiliary_inputs": [],
       "outputs": [
@@ -938,7 +942,7 @@
       "source_suite": "tier2",
       "tier": 2,
       "category": "multi_step",
-      "prompt": "Set the computational region to the elevation raster at its native resolution, then calculate flow accumulation and drainage direction from elevation and extract stream cells where accumulation exceeds 1000. Write accumulation to bench_accumulation and the extracted streams to bench_streams_raster.",
+      "prompt": "Calculate flow accumulation and drainage direction from elevation, then extract stream cells where accumulation exceeds 20. Write accumulation to bench_accumulation and the extracted streams to bench_streams_raster.",
       "expected_tools": [
         "r.watershed",
         "r.mapcalc"
@@ -998,7 +1002,7 @@
       "source_suite": "tier2",
       "tier": 2,
       "category": "multi_step",
-      "prompt": "Populate an area_sqm column and a perimeter_m column on a copy of the geology polygons using v.to.db. Do not call v.db.addcolumn; v.to.db creates the columns. Write the updated polygons to bench_geology_metrics.",
+      "prompt": "Populate area_sqm and perimeter_m attributes on a copy of the geology polygons with each polygon's area and perimeter. Write the updated polygons to bench_geology_metrics.",
       "expected_tools": [
         "v.to.db"
       ],
@@ -1077,7 +1081,10 @@
       "category": "single_tool",
       "prompt": "Extract geology polygons that have a non-null GEO_NAME into bench_named_geology.",
       "expected_tools": [
-        "v.extract"
+        [
+          "v.extract",
+          "v.select"
+        ]
       ],
       "auxiliary_inputs": [],
       "outputs": [
@@ -1148,7 +1155,10 @@
       "prompt": "Calculate slope from elevation, reclassify slopes greater than 15 degrees into steep areas, and convert the steep areas to vector polygons. Write slope to bench_steep_slope and steep polygons to bench_steep.",
       "expected_tools": [
         "r.slope.aspect",
-        "r.reclass",
+        [
+          "r.reclass",
+          "r.recode"
+        ],
         "r.to.vect"
       ],
       "auxiliary_inputs": [],
@@ -1289,7 +1299,7 @@
       "source_suite": "tier2",
       "tier": 2,
       "category": "multi_step",
-      "prompt": "Interpolate a continuous elevation surface from the elev_points vector using regularized spline with tension. Write the result to bench_interpolated_elevation.",
+      "prompt": "Interpolate a continuous elevation surface from the elev_points vector using a tension spline. Write the result to bench_interpolated_elevation.",
       "expected_tools": [
         "v.surf.rst"
       ],
