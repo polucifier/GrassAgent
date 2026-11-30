@@ -32,7 +32,13 @@ GATE1_STATIC_VALIDITY = 0.900
 GATE2_PASS_AT_1 = 0.275
 GATE2_PASS_AT_HEALED = 0.325
 
-ACTIVE_PIPELINES = ("no-rag", "manual-kb", "planned", "autonomous")
+ACTIVE_PIPELINES = (
+    "no-rag",
+    "manual-kb",
+    "planned",
+    "autonomous",
+    "seeded-autonomous",
+)
 
 GATE3_SEMANTIC_CAVEATS = [
     "**Semantic pass is not universal correctness.** It means the declared "
@@ -158,6 +164,8 @@ class RunSummary:
     duplicate_tool_calls: int = 0
     layer_inspections: int = 0
     autonomous_fallbacks: int = 0
+    seeded_cards_total: int = 0
+    seeded_layers_total: int = 0
     pipeline_ablation: list[dict] = field(default_factory=list)
 
     # -------------------------------------------------------------- derived
@@ -282,6 +290,8 @@ def aggregate(
     duplicate_tool_calls: int = 0,
     layer_inspections: int = 0,
     autonomous_fallbacks: int = 0,
+    seeded_cards_total: int = 0,
+    seeded_layers_total: int = 0,
     pipeline_ablation: list[dict] | None = None,
 ) -> RunSummary:
     """Fold per-case results into a RunSummary.
@@ -338,6 +348,8 @@ def aggregate(
         duplicate_tool_calls=duplicate_tool_calls,
         layer_inspections=layer_inspections,
         autonomous_fallbacks=autonomous_fallbacks,
+        seeded_cards_total=seeded_cards_total,
+        seeded_layers_total=seeded_layers_total,
         pipeline_ablation=list(pipeline_ablation or []),
     )
 
@@ -426,6 +438,8 @@ def aggregate(
             )
             if attempt.autonomous_fallback:
                 summary.autonomous_fallbacks += 1
+            summary.seeded_cards_total += len(attempt.seeded_cards or [])
+            summary.seeded_layers_total += len(attempt.seeded_layers or [])
             for entry in attempt.assertion_results or []:
                 if isinstance(entry, dict):
                     passed = bool(entry.get("passed", False))
@@ -768,6 +782,8 @@ def render_gate3_markdown(summary: RunSummary, results: list[CaseResult]) -> str
     add(f"| Duplicate tool calls | {summary.duplicate_tool_calls} |")
     add(f"| Layer inspections | {summary.layer_inspections} |")
     add(f"| Autonomous fallbacks | {summary.autonomous_fallbacks} |")
+    add(f"| Seeded cards (Step 0) | {summary.seeded_cards_total} |")
+    add(f"| Seeded layers (Step 0) | {summary.seeded_layers_total} |")
     add(f"| Tool swaps | {summary.tool_swaps} |")
     add("")
 
@@ -954,9 +970,12 @@ def render_pipeline_ablation(rows) -> str:
     lines.append(
         "| Pipeline | Cases | Pass@Executed | Pass@Semantic | Plan repairs "
         "| Plan fallbacks | Replans | Shortfalls | Tool calls "
-        "| Layer inspections | Auto fallbacks | Tool swaps | P95 latency |"
+        "| Layer inspections | Auto fallbacks | Seeded cards | Seeded layers "
+        "| Tool swaps | P95 latency |"
     )
-    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    lines.append(
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+    )
     for row in rows or []:
         pipeline = _row_value(row, "pipeline", "legacy")
         if pipeline not in ACTIVE_PIPELINES:
@@ -990,6 +1009,8 @@ def render_pipeline_ablation(rows) -> str:
             f"| {_row_value(row, 'tool_calls_total', 0) or 0} "
             f"| {_row_value(row, 'layer_inspections', 0) or 0} "
             f"| {_row_value(row, 'autonomous_fallbacks', 0) or 0} "
+            f"| {_row_value(row, 'seeded_cards_total', 0) or 0} "
+            f"| {_row_value(row, 'seeded_layers_total', 0) or 0} "
             f"| {_row_value(row, 'tool_swaps', 0) or 0} "
             f"| {p95_text} |"
         )
@@ -1027,6 +1048,8 @@ def ablation_row(summary: "RunSummary", **overrides) -> dict:
         "tool_calls_total": summary.tool_calls_total,
         "layer_inspections": summary.layer_inspections,
         "autonomous_fallbacks": summary.autonomous_fallbacks,
+        "seeded_cards_total": summary.seeded_cards_total,
+        "seeded_layers_total": summary.seeded_layers_total,
         "tool_swaps": summary.tool_swaps,
         "p95_latency": summary.p95_latency,
     }

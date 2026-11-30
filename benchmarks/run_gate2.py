@@ -88,7 +88,7 @@ from grass_agent.results import (  # noqa: E402
     save_trace_artifact,
 )
 from grass_agent.semantic import build_semantic_spec, load_expectations  # noqa: E402
-from llm_provider import DEFAULT_NUM_PREDICT, OllamaProvider  # noqa: E402
+from llm_provider import DEFAULT_NUM_PREDICT, build_provider  # noqa: E402
 from rag_retriever import GrassToolsRetriever  # noqa: E402
 
 TIER_FILES = (
@@ -123,7 +123,29 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Run the Gate 2 headless execution and self-healing harness.",
     )
-    parser.add_argument("--model", default=None, help="Local Ollama model (default: from env or qwen2.5-coder:3b)")
+    parser.add_argument("--model", default=None, help="Model name (default: from env or qwen2.5-coder:3b)")
+    parser.add_argument(
+        "--provider",
+        default=None,
+        choices=("ollama", "openai-compat"),
+        help="Chat provider (default: ollama; openai-compat is an explicit remote opt-in)",
+    )
+    parser.add_argument(
+        "--base-url",
+        default=None,
+        help="OpenAI-compatible base URL, e.g. https://opencode.ai/zen/go/v1",
+    )
+    parser.add_argument(
+        "--api-key-env",
+        default=None,
+        help="Environment variable holding the API key (default: OPENCODE_API_KEY)",
+    )
+    parser.add_argument(
+        "--provider-timeout",
+        type=int,
+        default=None,
+        help="Remote provider request timeout in seconds (default 120)",
+    )
     parser.add_argument("-s", "--suite", default=None, help="Benchmark JSON file. Omit to cover both tiers")
     parser.add_argument("-k", "--case", default=None, help="Comma-separated case-id filter, e.g. -k tc_01,tc_11")
     parser.add_argument("--dataset", default=None, help="GRASS project directory. Omit to auto-detect")
@@ -144,7 +166,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--pipeline",
         default=None,
         help=(
-            "Pipeline mode: no-rag, manual-kb (default), planned, or autonomous"
+            "Pipeline mode: no-rag, manual-kb (default), planned, autonomous, "
+            "or seeded-autonomous"
         ),
     )
     parser.add_argument(
@@ -211,6 +234,10 @@ def resolve_config(args: argparse.Namespace) -> ExecutionConfig:
         planner_model=getattr(args, "planner_model", None),
         planner_timeout=getattr(args, "planner_timeout", None),
         max_tool_calls=getattr(args, "max_tool_calls", None),
+        provider=getattr(args, "provider", None),
+        base_url=getattr(args, "base_url", None),
+        api_key_env=getattr(args, "api_key_env", None),
+        provider_timeout_s=getattr(args, "provider_timeout", None),
     )
 
 
@@ -527,7 +554,12 @@ def run_case(
             desired_swap = None
             swap_candidates: list[str] = []
             failure_tool = previous_failing_tool
-            if config.pipeline in ("manual-kb", "planned", "autonomous") and failure_tool:
+            if config.pipeline in (
+                "manual-kb",
+                "planned",
+                "autonomous",
+                "seeded-autonomous",
+            ) and failure_tool:
                 count = tool_failure_counts.get(failure_tool, 0)
                 if count == 1:
                     pivot = True
@@ -598,12 +630,12 @@ def run_case(
                     tool_swap=desired_swap,
                     manual_card=(
                         last_autonomous_manual_card or None
-                        if config.pipeline == "autonomous"
+                        if config.pipeline in ("autonomous", "seeded-autonomous")
                         else None
                     ),
                     layer_metadata=(
                         last_layer_metadata_block
-                        if config.pipeline == "autonomous"
+                        if config.pipeline in ("autonomous", "seeded-autonomous")
                         else ""
                     ),
                 )
@@ -623,7 +655,7 @@ def run_case(
                 )
                 pivot_used = repair.pivot_used
 
-        if config.pipeline == "autonomous":
+        if config.pipeline in ("autonomous", "seeded-autonomous"):
             layer_block = getattr(generation, "layer_metadata_block", "") or ""
             if layer_block.strip():
                 last_layer_metadata_block = layer_block
@@ -966,6 +998,10 @@ def _apply_generation_metadata(
     attempt.react_completion_tokens = int(
         generation.react_completion_tokens or 0
     )
+    step0 = (generation.react_trace or {}).get("step0") or {}
+    attempt.seeded_cards = list(step0.get("cards") or [])
+    attempt.seeded_layers = list(step0.get("layers") or [])
+    attempt.seeded_matched_layers = list(step0.get("matched_layers") or [])
 
 
 def _save_generation_artifacts(
@@ -995,7 +1031,7 @@ def _save_generation_artifacts(
             ),
         }
         save_plan_artifact(output_root, tc_id, ordinal, payload)
-    if config.pipeline == "autonomous" and generation.react_trace:
+    if config.pipeline in ("autonomous", "seeded-autonomous") and generation.react_trace:
         save_trace_artifact(output_root, tc_id, ordinal, generation.react_trace)
     if generation.manual_cards:
         cards = []
@@ -1220,7 +1256,11 @@ def execute_suite(
     gen_config.planner_timeout = config.planner_timeout
     gen_config.max_tool_calls = config.max_tool_calls
     gen_config.tool_timeout_s = config.tool_timeout_s
-    provider = OllamaProvider(
+    gen_config.provider = config.provider
+    gen_config.base_url = config.base_url
+    gen_config.api_key_env = config.api_key_env
+    gen_config.provider_timeout_s = config.provider_timeout_s
+    provider = build_provider(
         gen_config, default_options={"num_predict": DEFAULT_NUM_PREDICT}
     )
     retriever = GrassToolsRetriever(gen_config.rag_db_path)
@@ -1246,7 +1286,7 @@ def execute_suite(
             gen_config, provider, retriever, generator=generator, planner=planner
         )
     autonomous = None
-    if config.pipeline == "autonomous":
+    if config.pipeline in ("autonomous", "seeded-autonomous"):
         autonomous = AutonomousPipeline(
             generator=generator,
             provider=provider,
@@ -1257,6 +1297,7 @@ def execute_suite(
             grass_bin=config.grass_bin,
             max_tool_calls=config.max_tool_calls,
             tool_timeout_s=config.tool_timeout_s,
+            seeded=config.pipeline == "seeded-autonomous",
         )
     inventory_maps = set(inventory.rasters) | set(inventory.vectors)
 
@@ -1446,6 +1487,8 @@ def execute_suite(
             "cases_completed": summary.cases_completed,
             "cases_semantic": summary.cases_semantic,
             "pipeline": config.pipeline,
+            "provider": config.provider,
+            "base_url": config.base_url or "",
             "num_ctx": config.num_ctx,
             "manual_context_tokens": config.resolve_manual_budget(),
             "max_tool_calls": config.max_tool_calls,
@@ -1455,6 +1498,8 @@ def execute_suite(
             "duplicate_tool_calls": summary.duplicate_tool_calls,
             "layer_inspections": summary.layer_inspections,
             "autonomous_fallbacks": summary.autonomous_fallbacks,
+            "seeded_cards_total": summary.seeded_cards_total,
+            "seeded_layers_total": summary.seeded_layers_total,
             "manual_cards_rendered": summary.manual_cards_rendered,
             "manual_budget_failures": summary.manual_budget_failures,
             "context_overflow_events": summary.context_overflow_events,
@@ -1536,6 +1581,8 @@ def main(argv: list[str] | None = None) -> int:
         num_ctx=config.num_ctx,
         manual_context_tokens=config.resolve_manual_budget(),
         max_tool_calls=config.max_tool_calls,
+        provider=config.provider,
+        base_url=config.base_url or "",
     )
 
     if args.report_only:

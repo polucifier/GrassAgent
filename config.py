@@ -32,6 +32,12 @@ class GenerationConfig:
     max_tool_calls: int = 6
     tool_timeout_s: int = 15
 
+    # ---- Remote provider support (additive; local remains the default) ----
+    provider: str = "ollama"
+    base_url: str | None = None
+    api_key_env: str = "OPENCODE_API_KEY"
+    provider_timeout_s: int = 120
+
     @classmethod
     def from_env(cls) -> "GenerationConfig":
         return cls(
@@ -43,6 +49,14 @@ class GenerationConfig:
             output_dir=os.environ.get("GRASS_OUTPUT_DIR", "generated"),
             max_tool_calls=int(os.environ.get("GRASS_MAX_TOOL_CALLS", "6")),
             tool_timeout_s=int(os.environ.get("GRASS_TOOL_TIMEOUT", "15")),
+            provider=os.environ.get("GRASS_PROVIDER", "ollama"),
+            base_url=(
+                os.environ.get("GRASS_BASE_URL")
+                or os.environ.get("GRASS_OPENAI_BASE_URL")
+                or None
+            ),
+            api_key_env=os.environ.get("GRASS_API_KEY_ENV", "OPENCODE_API_KEY"),
+            provider_timeout_s=int(os.environ.get("GRASS_PROVIDER_TIMEOUT", "120")),
         )
 
     def resolve_manual_budget(self) -> int:
@@ -53,6 +67,12 @@ class GenerationConfig:
 
     def effective_strict_options(self) -> bool:
         """Strict closed-enum validation is mandatory in the active modes."""
-        if self.pipeline in ("no-rag", "manual-kb", "planned", "autonomous"):
+        if self.pipeline in (
+            "no-rag",
+            "manual-kb",
+            "planned",
+            "autonomous",
+            "seeded-autonomous",
+        ):
             return True
         return bool(self.strict_options)

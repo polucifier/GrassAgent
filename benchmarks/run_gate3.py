@@ -290,6 +290,12 @@ def _summary_for_directory(directory: Path, config: ExecutionConfig, key: Resume
         autonomous_fallbacks=(
             0 if results else meta.get("autonomous_fallbacks", 0)
         ),
+        seeded_cards_total=(
+            0 if results else meta.get("seeded_cards_total", 0)
+        ),
+        seeded_layers_total=(
+            0 if results else meta.get("seeded_layers_total", 0)
+        ),
         pipeline_ablation=meta.get("pipeline_ablation", []),
     )
     return summary, meta
@@ -422,6 +428,8 @@ def main(argv: list[str] | None = None) -> int:
         num_ctx=config.num_ctx,
         manual_context_tokens=config.resolve_manual_budget(),
         max_tool_calls=config.max_tool_calls,
+        provider=config.provider,
+        base_url=config.base_url or "",
     )
 
     # `--validate-pilot` wins over every execution flag.

@@ -259,7 +259,7 @@ class GrassCodeGenerator:
                 request, inventory_block=inventory_block
             )
 
-        if pipeline == "autonomous":
+        if pipeline in ("autonomous", "seeded-autonomous"):
             from grass_agent.autonomous import AutonomousPipeline
 
             pipeline_obj = autonomous_pipeline or getattr(
@@ -270,7 +270,9 @@ class GrassCodeGenerator:
             )
             if pipeline_obj is None:
                 pipeline_obj = AutonomousPipeline(
-                    generator=self, inventory=inventory
+                    generator=self,
+                    inventory=inventory,
+                    seeded=pipeline == "seeded-autonomous",
                 )
                 self.autonomous_pipeline = pipeline_obj
             result = pipeline_obj.generate(
@@ -574,13 +576,20 @@ def validate_api(
     ``legacy`` keeps the previous permissive behavior unless explicitly opted in.
     """
     if strict_options is None:
-        strict = pipeline in ("no-rag", "manual-kb", "planned", "autonomous")
+        strict = pipeline in (
+            "no-rag",
+            "manual-kb",
+            "planned",
+            "autonomous",
+            "seeded-autonomous",
+        )
     else:
         strict = bool(strict_options) or pipeline in (
             "no-rag",
             "manual-kb",
             "planned",
             "autonomous",
+            "seeded-autonomous",
         )
 
     tree = ast.parse(code)

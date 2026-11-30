@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import subprocess
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -381,6 +382,33 @@ def _run_grass(
 def _available(inventory, attribute: str) -> tuple[str, ...]:
     values = getattr(inventory, attribute, ()) if inventory is not None else ()
     return tuple(str(value) for value in (values or ()))
+
+
+# Conservative prompt-to-inventory aliases for Step 0. The prompts describe
+# layers functionally ("stream network", "road network") while the NC dataset
+# stores them under different names; exact/plural matches still run first.
+_LAYER_ALIASES = {
+    "stream network": ("streams",),
+    "streams network": ("streams",),
+    "stream": ("streams",),
+    "road network": ("roads", "roadsmajor", "streets"),
+    "roads network": ("roads", "roadsmajor", "streets"),
+    "road": ("roads", "roadsmajor"),
+    "hospital point": ("hospitals",),
+    "hospital points": ("hospitals",),
+    "hospitals point": ("hospitals",),
+    "school point": ("schools",),
+    "school points": ("schools",),
+    "elevation point": ("elev_points",),
+    "elevation points": ("elev_points",),
+    "elev points": ("elev_points",),
+    "boundary region": ("boundary_region",),
+    "land use": ("landuse",),
+    "lake cells": ("lakes",),
+    "lake polygons": ("lakes",),
+    "geology polygons": ("geology",),
+    "geology vector": ("geology",),
+}
 
 
 # --------------------------------------------------------------------------
@@ -876,11 +904,18 @@ class AutonomousPipeline:
         max_tool_calls: int | None = None,
         tool_timeout_s: float | None = None,
         cache=None,
+        seeded: bool | None = None,
     ):
         self.generator = generator
         self.provider = provider or getattr(generator, "provider", None)
         self.retriever = retriever or getattr(generator, "retriever", None)
         self.config = config or getattr(generator, "config", None)
+        self.seeded = (
+            bool(seeded)
+            if seeded is not None
+            else getattr(self.config, "pipeline", "autonomous")
+            == "seeded-autonomous"
+        )
         self.dataset_project = dataset_project
         self.inventory = inventory
         self.grass_bin = grass_bin
@@ -908,6 +943,8 @@ class AutonomousPipeline:
         self.retrieved_tools: list[str] = []
         self.inspected_maps: list[str] = []
         self.layer_observations: list[str] = []
+        self.step0_trace: dict = {}
+        self.prefetched_calls: dict[str, int] = {}
         self.last_system_prompt = AUTONOMOUS_SYSTEM_PROMPT
         self.last_user_message = ""
         self.last_response = ""
@@ -982,6 +1019,202 @@ class AutonomousPipeline:
             self.inspected_maps.append(name)
         if result.observation and result.observation not in self.layer_observations:
             self.layer_observations.append(result.observation)
+
+    # ------------------------------------------------------------- Step 0
+    def _detect_layer_names(self, request: str) -> list[str]:
+        """Find dataset layers mentioned by the prompt, conservatively.
+
+        Exact names, underscore-to-space forms, singular/plural variants, and a
+        small explicit alias table are matched. No fuzzy edit distance is used:
+        a wrong layer inspection is worse than a missing one.
+        """
+        if self.inventory is None or self.inventory.is_empty():
+            return []
+        rasters = tuple(self.inventory.rasters)
+        vectors = tuple(self.inventory.vectors)
+        all_names = tuple(rasters) + tuple(vectors)
+        available = set(all_names)
+        text = (request or "").lower()
+        if not text.strip():
+            return []
+
+        matched: list[str] = []
+
+        def add(name: str) -> None:
+            if name in available and name not in matched:
+                matched.append(name)
+
+        for name in all_names:
+            lowered = name.lower()
+            variants = [lowered]
+            if "_" in lowered:
+                variants.append(lowered.replace("_", " "))
+            if lowered.endswith("s"):
+                variants.append(lowered[:-1])
+            else:
+                variants.append(lowered + "s")
+            for variant in variants:
+                if re.search(
+                    rf"(?<![\w]){re.escape(variant)}(?![\w])", text
+                ):
+                    add(name)
+                    break
+
+        for phrase, candidates in _LAYER_ALIASES.items():
+            if re.search(rf"(?<![\w]){re.escape(phrase)}(?![\w])", text):
+                for candidate in candidates:
+                    add(candidate)
+        return matched
+
+    def _layer_kinds(self, name: str, request: str) -> tuple[str, ...]:
+        """Return which inspector(s) apply when a name exists as both types."""
+        rasters = set(_available(self.inventory, "rasters"))
+        vectors = set(_available(self.inventory, "vectors"))
+        in_raster = name in rasters
+        in_vector = name in vectors
+        if in_raster and not in_vector:
+            return ("raster",)
+        if in_vector and not in_raster:
+            return ("vector",)
+        if not (in_raster or in_vector):
+            return ()
+        text = (request or "").lower()
+        vector_cues = (
+            "polygon",
+            "polygons",
+            "vector",
+            "attribute",
+            "column",
+            "feature",
+            "features",
+            "area",
+        )
+        raster_cues = ("raster", "cell", "cells", "pixel", "pixels")
+        vector_score = sum(1 for cue in vector_cues if cue in text)
+        raster_score = sum(1 for cue in raster_cues if cue in text)
+        if vector_score > raster_score:
+            return ("vector",)
+        if raster_score > vector_score:
+            return ("raster",)
+        return ("raster", "vector")
+
+    def _seed_step0(self, request: str) -> None:
+        """Retrieve cards and inspect mentioned layers before Turn 1."""
+        trace: dict = {
+            "cards": [],
+            "retrieved_cards": [],
+            "layers": [],
+            "matched_layers": [],
+            "manual_tokens": 0,
+            "omissions": [],
+        }
+        if self.retriever is not None and self.provider is not None:
+            docs: list = []
+            try:
+                embedding = self.provider.generate_embeddings(request)
+                k = int(getattr(self.config, "rag_top_k", 5) or 5)
+                docs = list(self.retriever.retrieve(request, embedding, k=k))
+            except Exception:  # noqa: BLE001 - seeding is best effort
+                docs = []
+            if docs:
+                for doc in docs:
+                    if doc.name not in {
+                        _tool_doc_name(existing)
+                        for existing in self.collected_records
+                    }:
+                        self.collected_records.append(doc)
+                    if doc.name not in self.collected_alternatives:
+                        try:
+                            self.collected_alternatives[doc.name] = (
+                                family_alternatives(
+                                    doc.name, self.retriever, limit=2
+                                )
+                            )
+                        except Exception:  # noqa: BLE001 - optional prose
+                            self.collected_alternatives[doc.name] = []
+                rendered = None
+                try:
+                    rendered = render_manual_cards(
+                        docs,
+                        budget=self.manual_budget,
+                        num_ctx=self.num_ctx,
+                        alternatives=self.collected_alternatives,
+                    )
+                except ManualBudgetExceeded:
+                    try:
+                        rendered = render_manual_cards(
+                            docs[:1],
+                            budget=self.manual_budget,
+                            num_ctx=self.num_ctx,
+                            alternatives=self.collected_alternatives,
+                        )
+                    except ManualBudgetExceeded:
+                        rendered = None
+                except Exception:  # noqa: BLE001 - seeding is best effort
+                    rendered = None
+                trace["retrieved_cards"] = [doc.name for doc in docs]
+                if rendered is not None:
+                    self.rendered_cards = list(rendered.cards)
+                    self.manual_tokens = int(rendered.tokens or 0)
+                    self.manual_omissions = list(rendered.omissions or [])
+                    self.retrieved_tools = [doc.name for doc in docs]
+                    trace["cards"] = [
+                        card.tool for card in rendered.cards
+                    ]
+                    trace["manual_tokens"] = self.manual_tokens
+                    trace["omissions"] = list(self.manual_omissions)
+                    for card in rendered.cards:
+                        self.prefetched_calls[
+                            _canonical_key(
+                                "get_manual_card", {"module_name": card.tool}
+                            )
+                        ] = 0
+
+        matched = self._detect_layer_names(request)
+        trace["matched_layers"] = list(matched)
+        inspected: list[str] = []
+        for name in matched:
+            kinds = self._layer_kinds(name, request)
+            for kind in kinds:
+                if kind == "raster":
+                    result = self.describe_raster(name)
+                    tool = "describe_raster"
+                else:
+                    result = self.describe_vector(name)
+                    tool = "describe_vector"
+                self.prefetched_calls[
+                    _canonical_key(tool, {"map_name": name})
+                ] = 0
+                self.prefetched_calls[
+                    _canonical_key(tool, {"map_name": f"{name}@PERMANENT"})
+                ] = 0
+                if result.status == "ok" and name not in inspected:
+                    inspected.append(name)
+        trace["layers"] = inspected
+        self.step0_trace = trace
+
+    def _step0_prompt_blocks(self) -> str:
+        if not self.seeded:
+            return ""
+        blocks: list[str] = []
+        card_texts = [
+            getattr(card, "rendered", "") or str(card)
+            for card in self.rendered_cards
+        ]
+        card_text = "\n\n".join(text for text in card_texts if text)
+        if card_text.strip():
+            blocks.append(
+                "### Pre-fetched Manual Cards (authoritative)\n\n"
+                + card_text.strip()
+            )
+        if self.layer_observations:
+            blocks.append(
+                "### Pre-inspected Layer Metadata (authoritative)\n\n"
+                + "\n\n".join(self.layer_observations)
+            )
+        if not blocks:
+            return ""
+        return "\n\n".join(blocks) + "\n\n"
 
     def dispatch(self, turn: int, name: str, arguments: dict) -> ToolCallRecord:
         if isinstance(arguments, str):
@@ -1066,7 +1299,8 @@ class AutonomousPipeline:
         layer_metadata_block = "\n\n".join(self.layer_observations)
         tool_call_count = len(tool_records)
         trace = {
-            "pipeline": "autonomous",
+            "pipeline": getattr(self.config, "pipeline", "autonomous"),
+            "seeded": bool(self.seeded),
             "max_tool_calls": self.max_tool_calls,
             "react_turns": react_turns,
             "tool_call_count": tool_call_count,
@@ -1085,6 +1319,7 @@ class AutonomousPipeline:
             "synthesis_completion_tokens": int(completion_tokens),
             "autonomous_fallback": bool(autonomous_fallback),
             "fallback_reason": fallback_reason or "",
+            "step0": dict(self.step0_trace),
             "tool_calls": [record.to_dict() for record in tool_records],
         }
         return PipelineGenerationResult(
@@ -1225,6 +1460,8 @@ class AutonomousPipeline:
         self.retrieved_tools = []
         self.inspected_maps = []
         self.layer_observations = []
+        self.step0_trace = {}
+        self.prefetched_calls = {}
         self.last_response = ""
 
     def generate(
@@ -1244,9 +1481,13 @@ class AutonomousPipeline:
             except Exception:  # noqa: BLE001 - grounding is an enhancement
                 block = ""
 
+        if self.seeded:
+            self._seed_step0(request)
+
         grounding = f"{block}\n\n" if block.strip() else ""
+        seeded_blocks = self._step0_prompt_blocks()
         user_message = (
-            f"{grounding}Task: {request}\n\n"
+            f"{grounding}{seeded_blocks}Task: {request}\n\n"
             "Inspect any needed dataset layers or GRASS module manual cards "
             "using the provided tools, then generate the complete Python script:"
         )
@@ -1260,7 +1501,7 @@ class AutonomousPipeline:
         max_tool_calls = max(1, int(self.max_tool_calls))
         max_react_turns = max_tool_calls + 2
         tool_records: list[ToolCallRecord] = []
-        seen_calls: dict[str, int] = {}
+        seen_calls: dict[str, int] = dict(self.prefetched_calls)
         tool_call_count = 0
         duplicate_tool_calls = 0
         consecutive_duplicates = 0
@@ -1310,14 +1551,34 @@ class AutonomousPipeline:
                 continue
 
             no_progress = 0
-            if content:
-                messages.append({"role": "assistant", "content": content})
+            # Never announce a tool call the budget cannot answer: OpenAI
+            # requires every assistant tool_call to have a matching tool
+            # message before the next request.
+            processable = calls[
+                : max(0, max_tool_calls - tool_call_count)
+            ]
+            if content or any(call.id for call in processable):
+                assistant_message = {
+                    "role": "assistant",
+                    "content": content or "",
+                }
+                native_calls = [call for call in processable if call.id]
+                if native_calls:
+                    assistant_message["tool_calls"] = [
+                        {
+                            "id": call.id,
+                            "type": "function",
+                            "function": {
+                                "name": call.name,
+                                "arguments": json.dumps(call.arguments),
+                            },
+                        }
+                        for call in native_calls
+                    ]
+                messages.append(assistant_message)
 
-            budget_exhausted = False
-            for call in calls:
-                if tool_call_count >= max_tool_calls:
-                    budget_exhausted = True
-                    break
+            budget_exhausted = len(processable) < len(calls)
+            for call in processable:
                 name = str(call.name or "").strip()
                 arguments = dict(call.arguments or {})
                 canonical = _canonical_key(name, arguments)
@@ -1326,11 +1587,16 @@ class AutonomousPipeline:
                     duplicate_tool_calls += 1
                     consecutive_duplicates += 1
                     previous_turn = seen_calls[canonical]
+                    where = (
+                        "pre-fetched in Step 0"
+                        if previous_turn == 0
+                        else f"called in turn {previous_turn}"
+                    )
                     observation = (
                         f"Duplicate tool call rejected: {name}"
                         f"({json.dumps(arguments, sort_keys=True)}) was already "
-                        f"called in turn {previous_turn}. Refer to the earlier "
-                        "result above or emit the final executable Python script now."
+                        f"{where}. Refer to the earlier result above or emit the "
+                        "final executable Python script now."
                     )
                     record = ToolCallRecord(
                         turn=react_turns,
@@ -1346,13 +1612,14 @@ class AutonomousPipeline:
                     consecutive_duplicates = 0
                     record = self.dispatch(react_turns, name, arguments)
                 tool_records.append(record)
-                messages.append(
-                    {
-                        "role": "tool",
-                        "name": name,
-                        "content": record.observation,
-                    }
-                )
+                tool_message = {
+                    "role": "tool",
+                    "name": name,
+                    "content": record.observation,
+                }
+                if call.id:
+                    tool_message["tool_call_id"] = call.id
+                messages.append(tool_message)
                 if record.status == "budget_exceeded":
                     stop_reason = "manual_budget_exhausted"
                     break

@@ -126,6 +126,10 @@ class Attempt:
     autonomous_fallback: bool = False
     react_prompt_tokens: int = 0
     react_completion_tokens: int = 0
+    # ---- seeded-autonomous Step-0 evidence (additive)
+    seeded_cards: list[str] = field(default_factory=list)
+    seeded_layers: list[str] = field(default_factory=list)
+    seeded_matched_layers: list[str] = field(default_factory=list)
 
     # ---- WIND audit (additive; old records default to unknown/unchanged)
     wind_hash_before: str = ""
@@ -187,6 +191,10 @@ class ResumeKey:
     # ---- Feature 005 addition (ignored outside autonomous)
     max_tool_calls: int = 6
 
+    # ---- Remote-provider isolation (old keys default to local Ollama)
+    provider: str = "ollama"
+    base_url: str = ""
+
     @property
     def effective_manual_budget(self) -> int:
         if self.manual_context_tokens is not None:
@@ -214,10 +222,13 @@ class ResumeKey:
             and self.attempt1_source == other.attempt1_source
             and self.harness == other.harness
             and self.pipeline == other.pipeline
+            and self.provider == other.provider
+            and (self.base_url or "").rstrip("/")
+            == (other.base_url or "").rstrip("/")
             and self.num_ctx == other.num_ctx
             and self.effective_manual_budget == other.effective_manual_budget
             and (
-                self.pipeline != "autonomous"
+                self.pipeline not in ("autonomous", "seeded-autonomous")
                 or self.max_tool_calls == other.max_tool_calls
             )
         )
@@ -551,6 +562,7 @@ def _check_pipeline_invariants(result: CaseResult) -> None:
         "manual-kb",
         "planned",
         "autonomous",
+        "seeded-autonomous",
     ):
         raise ResultValidationError(
             f"P7: invalid pipeline {run_pipeline!r} on the run"
@@ -623,6 +635,7 @@ def _check_pipeline_invariants(result: CaseResult) -> None:
             "no-rag",
             "manual-kb",
             "autonomous",
+            "seeded-autonomous",
         ):
             raise ResultValidationError(
                 f"P11: attempt {attempt.ordinal} records planned tools in "
@@ -636,7 +649,7 @@ def _check_pipeline_invariants(result: CaseResult) -> None:
                 "inconsistent with its repair counters"
             )
 
-        if run_pipeline == "autonomous":
+        if run_pipeline in ("autonomous", "seeded-autonomous"):
             # P12: autonomous bounds. Every recorded request, including a
             # rejected duplicate, consumes the ceiling exactly once.
             if (

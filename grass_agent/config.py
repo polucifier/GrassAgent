@@ -27,13 +27,23 @@ PIPELINE_NO_RAG = "no-rag"
 PIPELINE_MANUAL_KB = "manual-kb"
 PIPELINE_PLANNED = "planned"
 PIPELINE_AUTONOMOUS = "autonomous"
+PIPELINE_SEEDED_AUTONOMOUS = "seeded-autonomous"
 PIPELINE_MODES = (
     PIPELINE_NO_RAG,
     PIPELINE_MANUAL_KB,
     PIPELINE_PLANNED,
     PIPELINE_AUTONOMOUS,
+    PIPELINE_SEEDED_AUTONOMOUS,
 )
 DEFAULT_PIPELINE = PIPELINE_MANUAL_KB
+
+# Provider selection. ``ollama`` keeps the historical local-only path;
+# ``openai-compat`` opts into one explicitly configured remote host.
+PROVIDER_OLLAMA = "ollama"
+PROVIDER_OPENAI_COMPAT = "openai-compat"
+PROVIDERS = (PROVIDER_OLLAMA, PROVIDER_OPENAI_COMPAT)
+DEFAULT_PROVIDER = PROVIDER_OLLAMA
+DEFAULT_API_KEY_ENV = "OPENCODE_API_KEY"
 
 # Constitution v1.4.0: local Ollama models approved for benchmark runs.
 APPROVED_PLANNER_MODELS = frozenset(
@@ -157,6 +167,12 @@ class ExecutionConfig:
     max_tool_calls: int = DEFAULT_MAX_TOOL_CALLS
     tool_timeout_s: int = DEFAULT_TOOL_TIMEOUT_S
 
+    # ---- Remote provider support (additive; local remains the default) ----
+    provider: str = DEFAULT_PROVIDER
+    base_url: str | None = None
+    api_key_env: str = DEFAULT_API_KEY_ENV
+    provider_timeout_s: int = 120
+
     # ---------------------------------------------------------------- helpers
 
     def resolve_manual_budget(self) -> int:
@@ -193,6 +209,26 @@ class ExecutionConfig:
                 f"--pipeline must be one of {', '.join(PIPELINE_MODES)} "
                 f"(got {self.pipeline!r})"
             )
+        if self.provider not in PROVIDERS:
+            errors.append(
+                f"--provider must be one of {', '.join(PROVIDERS)} "
+                f"(got {self.provider!r})"
+            )
+        if self.provider == PROVIDER_OPENAI_COMPAT:
+            if not (self.base_url or "").strip():
+                errors.append("--base-url is required with --provider openai-compat")
+            else:
+                from urllib.parse import urlsplit
+
+                parsed = urlsplit(self.base_url.strip())
+                if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                    errors.append(
+                        "--base-url must be an absolute http(s) URL with a host"
+                    )
+            if not (self.api_key_env or "").strip():
+                errors.append("--api-key-env must not be empty")
+        if self.provider_timeout_s <= 0:
+            errors.append("provider_timeout_s must be > 0")
         if self.num_ctx <= 0:
             errors.append("--num-ctx must be > 0")
         if (
@@ -232,6 +268,15 @@ class ExecutionConfig:
     def config_warnings(self) -> list[str]:
         """Non-fatal configuration warnings."""
         warnings: list[str] = []
+        if (
+            self.provider == PROVIDER_OPENAI_COMPAT
+            and self.api_key_env
+            and not os.environ.get(self.api_key_env, "").strip()
+        ):
+            warnings.append(
+                f"--provider openai-compat needs {self.api_key_env} in the "
+                "environment; the run will fail at the first provider call"
+            )
         if self.num_ctx not in (8192, 16384):
             warnings.append(
                 f"--num-ctx {self.num_ctx} is not a benchmark value "
@@ -375,6 +420,16 @@ class ExecutionConfig:
             planner_timeout=_int("GRASS_PLANNER_TIMEOUT", cls.planner_timeout),
             max_tool_calls=_int("GRASS_MAX_TOOL_CALLS", cls.max_tool_calls),
             tool_timeout_s=_int("GRASS_TOOL_TIMEOUT", cls.tool_timeout_s),
+            provider=os.environ.get("GRASS_PROVIDER", cls.provider),
+            base_url=(
+                os.environ.get("GRASS_BASE_URL")
+                or os.environ.get("GRASS_OPENAI_BASE_URL")
+                or None
+            ),
+            api_key_env=os.environ.get("GRASS_API_KEY_ENV", cls.api_key_env),
+            provider_timeout_s=_int(
+                "GRASS_PROVIDER_TIMEOUT", cls.provider_timeout_s
+            ),
         )
         return base.with_overrides(**overrides) if overrides else base
 

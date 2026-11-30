@@ -205,7 +205,13 @@ def check_knowledge_db(config: ExecutionConfig, pipeline: str | None = None) -> 
     if count == 0:
         raise MissingDependency("knowledge base", f"{db_path} contains no tools")
 
-    if pipeline in ("no-rag", "manual-kb", "planned", "autonomous"):
+    if pipeline in (
+        "no-rag",
+        "manual-kb",
+        "planned",
+        "autonomous",
+        "seeded-autonomous",
+    ):
         if not has_meta_table:
             raise MissingDependency(
                 "knowledge base schema",
