@@ -106,6 +106,11 @@ def test_step0_injects_cards_and_layer_metadata(fake_layers):
     assert "Raster Map: elevation@PERMANENT" in user_message
     assert "Vector Map: streams@PERMANENT" in user_message
     assert "Vector Map: hospitals@PERMANENT" in user_message
+    assert "### Already Injected in Step 0" in user_message
+    assert "Manual cards already provided: r.recode" in user_message
+    assert "Layer metadata already provided: elevation, streams, hospitals" in user_message
+    assert "Do NOT call get_manual_card" in user_message
+    assert "do NOT call describe_vector or describe_raster" in user_message
 
     step0 = result.react_trace["step0"]
     assert "r.recode" in step0["cards"]
@@ -231,6 +236,38 @@ def test_seeded_resume_key_isolated_by_provider():
             base_url="https://example.test/v1",
         )
     )
+
+
+def test_seeded_resume_key_isolated_by_doc_sections():
+    base = dict(
+        model="m",
+        max_retries=2,
+        timeout=180,
+        attempt1_source="fresh",
+        max_static_retries=2,
+        max_runtime_retries=2,
+        harness="gate3",
+        pipeline="seeded-autonomous",
+        num_ctx=16384,
+        manual_context_tokens=7372,
+        max_tool_calls=6,
+    )
+    all_sections = ResumeKey(**base, doc_sections="all")
+    notes_only = ResumeKey(
+        **base, doc_sections="schema,description,notes"
+    )
+    schema_only = ResumeKey(**base, doc_sections="schema")
+
+    assert all_sections.doc_sections == "schema,description,notes,examples"
+    assert notes_only.doc_sections == "schema,description,notes"
+    assert schema_only.doc_sections == "schema"
+    assert not all_sections.matches(notes_only)
+    assert not notes_only.matches(schema_only)
+
+    # Older artifacts do not carry the field; they default to the full set.
+    legacy = ResumeKey(**base)
+    assert legacy.doc_sections == "schema,description,notes,examples"
+    assert legacy.matches(all_sections)
 
 
 def test_seeded_attempt_passes_autonomous_invariants():

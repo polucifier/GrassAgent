@@ -380,9 +380,14 @@ class GrassCodeGenerator:
 
         budget = getattr(self.config, "manual_context_tokens", None)
         if budget is None:
-            budget = int(0.45 * getattr(self.config, "num_ctx", 8192))
+            budget = int(0.45 * getattr(self.config, "num_ctx", 16384))
         renderer = manual_renderer or render_manual_cards
-        rendered = renderer(docs, budget=budget, num_ctx=getattr(self.config, "num_ctx", 8192))
+        rendered = renderer(
+            docs,
+            budget=budget,
+            num_ctx=getattr(self.config, "num_ctx", 16384),
+            doc_sections=getattr(self.config, "doc_sections", "all"),
+        )
         context = rendered.text
         self.last_manual_cards = rendered.cards
 

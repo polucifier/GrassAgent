@@ -21,8 +21,9 @@ DEFAULT_NUM_PREDICT = 1024
 
 # Remote reasoning models spend part of the completion budget on hidden
 # reasoning tokens. 1024 is enough for a local coder model's final script but
-# routinely truncates a remote reasoning model before it emits any code.
-DEFAULT_REMOTE_MAX_TOKENS = 4096
+# routinely truncates a remote reasoning model before it emits any code. 8192
+# covers the observed benchmark cases without approaching the provider limit.
+DEFAULT_REMOTE_MAX_TOKENS = 8192
 
 
 @dataclass

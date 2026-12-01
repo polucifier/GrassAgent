@@ -180,12 +180,13 @@ class AgenticPipeline:
         records, alternatives = self._records_for_plan(outcome)
         budget = getattr(self.config, "manual_context_tokens", None)
         if budget is None:
-            budget = int(0.45 * getattr(self.config, "num_ctx", 8192))
+            budget = int(0.45 * getattr(self.config, "num_ctx", 16384))
         rendered = self.manual_renderer(
             records,
             budget=budget,
-            num_ctx=getattr(self.config, "num_ctx", 8192),
+            num_ctx=getattr(self.config, "num_ctx", 16384),
             alternatives=alternatives,
+            doc_sections=getattr(self.config, "doc_sections", "all"),
         )
         plan_text = _render_plan(outcome.plan)
         grounding = f"{inventory_block}\n\n" if (inventory_block or "").strip() else ""

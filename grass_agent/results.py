@@ -195,6 +195,16 @@ class ResumeKey:
     provider: str = "ollama"
     base_url: str = ""
 
+    # ---- Documentation-section isolation (old keys default to all sections)
+    doc_sections: str = "all"
+
+    def __post_init__(self) -> None:
+        # Canonicalise both old artifacts (missing field -> "all") and new CLI
+        # values so keys that select different documentation never collide.
+        from .manual_context import canonical_doc_sections
+
+        self.doc_sections = canonical_doc_sections(self.doc_sections, strict=False)
+
     @property
     def effective_manual_budget(self) -> int:
         if self.manual_context_tokens is not None:
@@ -227,6 +237,7 @@ class ResumeKey:
             == (other.base_url or "").rstrip("/")
             and self.num_ctx == other.num_ctx
             and self.effective_manual_budget == other.effective_manual_budget
+            and self.doc_sections == other.doc_sections
             and (
                 self.pipeline not in ("autonomous", "seeded-autonomous")
                 or self.max_tool_calls == other.max_tool_calls

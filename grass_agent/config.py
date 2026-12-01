@@ -55,7 +55,7 @@ APPROVED_PLANNER_MODELS = frozenset(
     }
 )
 
-DEFAULT_NUM_CTX = 8192
+DEFAULT_NUM_CTX = 16384
 DEFAULT_MANUAL_BUDGET_FRACTION = 0.45
 MANUAL_BUDGET_WARN_FRACTION = 0.50
 MANUAL_BUDGET_MAX_FRACTION = 0.60
@@ -119,12 +119,13 @@ class ExecutionConfig:
     model: str = "qwen2.5-coder:3b"
     ollama_base_url: str = "http://localhost:11434"
     max_retries: int = 2
-    # 120s, not 60s. A single `r.slope.aspect` run over the full NC elevation
-    # DEM was measured at 62-81s depending on host load, so a 60s bound killed
-    # legitimate, correct heavy raster work and recorded it as a timeout -- a
-    # false failure that healing cannot repair. 120s covers the measured worst
-    # case with headroom while still bounding a hung or interactive script.
-    timeout_s: int = 120
+    # 180s, not 120s. A single `r.slope.aspect` run over the full NC elevation
+    # DEM was measured at 62-81s depending on host load, and benchmark tc_17
+    # exceeded 120s under the full pipeline. A 120s bound killed legitimate,
+    # correct heavy raster work and recorded it as a timeout -- a false failure
+    # that healing cannot repair. 180s covers the measured worst case with
+    # headroom while still bounding a hung or interactive script.
+    timeout_s: int = 180
     attempt1_source: str = "fresh"  # "fresh" | "reuse_artifacts"
     resume: bool = True
     dataset_project: str | None = None
@@ -156,6 +157,8 @@ class ExecutionConfig:
     pipeline: str = DEFAULT_PIPELINE
     num_ctx: int = DEFAULT_NUM_CTX
     manual_context_tokens: int | None = None
+    # ``all`` or a comma-separated subset of schema,description,notes,examples.
+    doc_sections: str = "all"
     # None means "resolve from the pipeline": strict validation is always on
     # for the active modes. The flag is retained only for historical callers.
     strict_options: bool | None = None
@@ -174,6 +177,20 @@ class ExecutionConfig:
     provider_timeout_s: int = 120
 
     # ---------------------------------------------------------------- helpers
+
+    def __post_init__(self) -> None:
+        # Canonicalise valid values without hiding an invalid one from
+        # config_errors(); invalid input is preserved for error reporting.
+        try:
+            from .manual_context import canonical_doc_sections
+
+            object.__setattr__(
+                self,
+                "doc_sections",
+                canonical_doc_sections(self.doc_sections, strict=True),
+            )
+        except (TypeError, ValueError):
+            pass
 
     def resolve_manual_budget(self) -> int:
         """Resolved documentation budget.
@@ -231,6 +248,12 @@ class ExecutionConfig:
             errors.append("provider_timeout_s must be > 0")
         if self.num_ctx <= 0:
             errors.append("--num-ctx must be > 0")
+        try:
+            from .manual_context import parse_doc_sections
+
+            parse_doc_sections(self.doc_sections)
+        except (TypeError, ValueError) as exc:
+            errors.append(str(exc))
         if (
             self.max_tool_calls < MIN_MAX_TOOL_CALLS
             or self.max_tool_calls > MAX_MAX_TOOL_CALLS
@@ -411,6 +434,7 @@ class ExecutionConfig:
             # ---- Feature 004 environment layer
             pipeline=os.environ.get("GRASS_PIPELINE", cls.pipeline),
             num_ctx=_int("GRASS_NUM_CTX", cls.num_ctx),
+            doc_sections=os.environ.get("GRASS_DOC_SECTIONS", cls.doc_sections),
             manual_context_tokens=(
                 _int("GRASS_MANUAL_CONTEXT_TOKENS", 0)
                 if os.environ.get("GRASS_MANUAL_CONTEXT_TOKENS", "").strip()

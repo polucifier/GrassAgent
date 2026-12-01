@@ -205,6 +205,26 @@ def test_zero_chat_preserved_on_repair_output():
     assert "from grass.tools import Tools" in extract_python_code(fenced)
 
 
+def test_healer_uses_the_configured_completion_cap():
+    class _Provider:
+        def __init__(self):
+            self.options = None
+
+        def chat_with_stats(self, messages, options=None):
+            self.options = options
+            return (
+                "from grass.tools import Tools\ntools = Tools()\n",
+                {"prompt_tokens": 1, "completion_tokens": 2},
+            )
+
+    provider = _Provider()
+    healer = Healer(
+        config=None, provider=provider, retriever=None, num_predict=8192
+    )
+    healer.repair(_full_context())
+    assert provider.options == {"num_predict": 8192}
+
+
 # --------------------------------------------------------------------------
 # Dataset map inventory grounding (FR-012a, SC-006a)
 # --------------------------------------------------------------------------

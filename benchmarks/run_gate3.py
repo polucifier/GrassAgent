@@ -430,6 +430,7 @@ def main(argv: list[str] | None = None) -> int:
         max_tool_calls=config.max_tool_calls,
         provider=config.provider,
         base_url=config.base_url or "",
+        doc_sections=config.doc_sections,
     )
 
     # `--validate-pilot` wins over every execution flag.

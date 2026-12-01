@@ -16,8 +16,9 @@ class GenerationConfig:
     # database shape and validation gate read it, so it lives on the generation
     # config where every existing caller already has it.
     pipeline: str = "manual-kb"
-    num_ctx: int = 8192
+    num_ctx: int = 16384
     manual_context_tokens: int | None = None
+    doc_sections: str = "all"
     # ``None`` means "resolve from the pipeline": always True for the active
     # modes (no-rag, manual-kb, planned, autonomous), and the explicit legacy
     # opt-in for historical callers.
@@ -38,6 +39,16 @@ class GenerationConfig:
     api_key_env: str = "OPENCODE_API_KEY"
     provider_timeout_s: int = 120
 
+    def __post_init__(self) -> None:
+        try:
+            from grass_agent.manual_context import canonical_doc_sections
+
+            self.doc_sections = canonical_doc_sections(
+                self.doc_sections, strict=True
+            )
+        except (TypeError, ValueError):
+            pass
+
     @classmethod
     def from_env(cls) -> "GenerationConfig":
         return cls(
@@ -47,6 +58,8 @@ class GenerationConfig:
             rag_db_path=os.environ.get("GRASS_RAG_DB", "data/grass_knowledge.db"),
             rag_top_k=int(os.environ.get("GRASS_RAG_TOP_K", os.environ.get("RAG_TOP_K", "5"))),
             output_dir=os.environ.get("GRASS_OUTPUT_DIR", "generated"),
+            num_ctx=int(os.environ.get("GRASS_NUM_CTX", "16384")),
+            doc_sections=os.environ.get("GRASS_DOC_SECTIONS", "all"),
             max_tool_calls=int(os.environ.get("GRASS_MAX_TOOL_CALLS", "6")),
             tool_timeout_s=int(os.environ.get("GRASS_TOOL_TIMEOUT", "15")),
             provider=os.environ.get("GRASS_PROVIDER", "ollama"),

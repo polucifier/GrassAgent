@@ -157,7 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-retries", type=int, default=None, help="Unified retry budget per case (default 2; 0 disables healing)")
     parser.add_argument("--max-static-retries", type=int, default=None, help="Static (pre-execution) repair budget; overrides --max-retries for this tier")
     parser.add_argument("--max-runtime-retries", type=int, default=None, help="Runtime (execution) repair budget; overrides --max-retries for this tier")
-    parser.add_argument("--timeout", type=int, default=None, help="Per-attempt wall-clock bound in seconds (default 120)")
+    parser.add_argument("--timeout", type=int, default=None, help="Per-attempt wall-clock bound in seconds (default 180)")
     parser.add_argument("--semantic", dest="semantic", action="store_true", default=None, help="Enable semantic probing (Gate 2 default: off)")
     parser.add_argument("--no-semantic", dest="semantic", action="store_false", help="Disable semantic probing")
     parser.add_argument("--resume", dest="resume", action="store_true", default=None, help="Skip completed cases (default)")
@@ -176,7 +176,15 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
-        "--num-ctx", type=int, default=None, help="Model context used for the manual budget (default 8192)"
+        "--num-ctx", type=int, default=None, help="Model context used for the manual budget (default 16384)"
+    )
+    parser.add_argument(
+        "--doc-sections",
+        default=None,
+        help=(
+            "Documentation sections to render: 'all' or a comma-separated "
+            "subset of schema,description,notes,examples (default all)"
+        ),
     )
     parser.add_argument(
         "--manual-context-tokens",
@@ -236,6 +244,7 @@ def resolve_config(args: argparse.Namespace) -> ExecutionConfig:
         pipeline=getattr(args, "pipeline", None),
         num_ctx=getattr(args, "num_ctx", None),
         manual_context_tokens=getattr(args, "manual_context_tokens", None),
+        doc_sections=getattr(args, "doc_sections", None),
         planner_model=getattr(args, "planner_model", None),
         planner_timeout=getattr(args, "planner_timeout", None),
         max_tool_calls=getattr(args, "max_tool_calls", None),
@@ -1266,6 +1275,7 @@ def execute_suite(
     gen_config.pipeline = config.pipeline
     gen_config.num_ctx = config.num_ctx
     gen_config.manual_context_tokens = config.resolve_manual_budget()
+    gen_config.doc_sections = config.doc_sections
     gen_config.strict_options = config.effective_strict_options()
     gen_config.shortlist_k = config.shortlist_k
     gen_config.planner_model = config.resolved_planner_model()
@@ -1294,6 +1304,7 @@ def execute_suite(
         inventory_provider=lambda: inventory,
         pipeline=config.pipeline,
         manual_budget=config.resolve_manual_budget(),
+        num_predict=generation_cap,
     )
     agentic = None
     if config.pipeline == "planned":
@@ -1512,6 +1523,7 @@ def execute_suite(
             "base_url": config.base_url or "",
             "num_ctx": config.num_ctx,
             "manual_context_tokens": config.resolve_manual_budget(),
+            "doc_sections": config.doc_sections,
             "max_tool_calls": config.max_tool_calls,
             "tool_timeout_s": config.tool_timeout_s,
             "react_turns_total": summary.react_turns_total,
@@ -1604,6 +1616,7 @@ def main(argv: list[str] | None = None) -> int:
         max_tool_calls=config.max_tool_calls,
         provider=config.provider,
         base_url=config.base_url or "",
+        doc_sections=config.doc_sections,
     )
 
     if args.report_only:

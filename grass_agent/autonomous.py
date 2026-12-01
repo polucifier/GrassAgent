@@ -499,9 +499,10 @@ def get_manual_card(
     retriever=None,
     provider=None,
     budget=None,
-    num_ctx: int = 8192,
+    num_ctx: int = 16384,
     collected_records=None,
     collected_alternatives=None,
+    doc_sections=None,
 ) -> ToolResult:
     """Budgeted manual card lookup with deterministic not-found suggestions."""
     if retriever is None:
@@ -551,6 +552,7 @@ def get_manual_card(
             budget=effective_budget,
             num_ctx=num_ctx,
             alternatives=alternatives_map,
+            doc_sections=doc_sections,
         )
     except ManualBudgetExceeded:
         return ToolResult(
@@ -964,6 +966,7 @@ class AutonomousPipeline:
             num_ctx=self.num_ctx,
             collected_records=self.collected_records,
             collected_alternatives=self.collected_alternatives,
+            doc_sections=getattr(self.config, "doc_sections", "all"),
         )
         if result.status == "ok":
             record = result.data.get("record")
@@ -1139,6 +1142,7 @@ class AutonomousPipeline:
                         budget=self.manual_budget,
                         num_ctx=self.num_ctx,
                         alternatives=self.collected_alternatives,
+                        doc_sections=getattr(self.config, "doc_sections", "all"),
                     )
                 except ManualBudgetExceeded:
                     try:
@@ -1147,6 +1151,7 @@ class AutonomousPipeline:
                             budget=self.manual_budget,
                             num_ctx=self.num_ctx,
                             alternatives=self.collected_alternatives,
+                            doc_sections=getattr(self.config, "doc_sections", "all"),
                         )
                     except ManualBudgetExceeded:
                         rendered = None
@@ -1212,6 +1217,32 @@ class AutonomousPipeline:
                 "### Pre-inspected Layer Metadata (authoritative)\n\n"
                 + "\n\n".join(self.layer_observations)
             )
+
+        card_names = [
+            str(getattr(card, "tool", "") or "")
+            for card in self.rendered_cards
+            if getattr(card, "tool", "")
+        ]
+        layer_names = [
+            str(name) for name in (self.step0_trace.get("layers") or []) if name
+        ]
+        if card_names or layer_names:
+            notice = ["### Already Injected in Step 0 — do not re-query"]
+            if card_names:
+                notice.append(
+                    "Manual cards already provided: " + ", ".join(card_names) + "."
+                )
+            if layer_names:
+                notice.append(
+                    "Layer metadata already provided: " + ", ".join(layer_names) + "."
+                )
+            notice.append(
+                "Do NOT call get_manual_card for any module listed above, and do "
+                "NOT call describe_vector or describe_raster for any layer listed "
+                "above; their authoritative documentation is already in this prompt."
+            )
+            blocks.append("\n".join(notice))
+
         if not blocks:
             return ""
         return "\n\n".join(blocks) + "\n\n"
@@ -1382,6 +1413,7 @@ class AutonomousPipeline:
                     budget=self.manual_budget,
                     num_ctx=self.num_ctx,
                     alternatives=self.collected_alternatives,
+                    doc_sections=getattr(self.config, "doc_sections", "all"),
                 )
             except ManualBudgetExceeded:
                 try:
@@ -1390,6 +1422,7 @@ class AutonomousPipeline:
                         budget=self.manual_budget,
                         num_ctx=self.num_ctx,
                         alternatives=self.collected_alternatives,
+                        doc_sections=getattr(self.config, "doc_sections", "all"),
                     )
                 except ManualBudgetExceeded:
                     rendered = None

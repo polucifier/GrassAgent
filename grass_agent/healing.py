@@ -498,8 +498,14 @@ class Healer:
             renderer = self.manual_renderer or render_manual_cards
             budget = self.manual_budget
             if budget is None:
-                budget = int(0.45 * getattr(self.config, "num_ctx", 8192))
-            return renderer([doc], budget=budget, num_ctx=getattr(self.config, "num_ctx", 8192)).text
+                budget = int(0.45 * getattr(self.config, "num_ctx", 16384))
+            return renderer(
+                [doc],
+                budget=budget,
+                num_ctx=getattr(self.config, "num_ctx", 16384),
+                doc_sections=getattr(self.config, "doc_sections", "all"),
+                targeted=True,
+            ).text
         except Exception:  # noqa: BLE001 - a card failure degrades to the old path
             from code_generator import format_context
 

@@ -8,10 +8,15 @@ import pytest
 
 from config import GenerationConfig
 from llm_provider import (
+    DEFAULT_REMOTE_MAX_TOKENS,
     OpenAICompatProvider,
     ToolCallRequest,
     build_provider,
 )
+
+
+def test_remote_completion_cap_allows_benchmark_scripts():
+    assert DEFAULT_REMOTE_MAX_TOKENS == 8192
 
 
 def _provider(**overrides) -> OpenAICompatProvider:

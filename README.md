@@ -262,7 +262,7 @@ Gate 2 requires GRASS 8.4+ and the North Carolina sample dataset, provisioned on
 .venv/bin/python -m benchmarks.run_gate2 \
   --model qwen2.5-coder:7b \
   --max-retries 2 \
-  --timeout 120
+  --timeout 180
 ```
 
 Use `--clean` to resample from scratch, `-k tc_01,tc_02` to run selected cases, and `--report-only` to regenerate the report from persisted results.
@@ -390,13 +390,14 @@ Shared flags:
 | Flag | Default | Meaning |
 |---|---|---|
 | `--pipeline` | `manual-kb` | `no-rag`, `manual-kb`, `planned`, or `autonomous` |
-| `--num-ctx` | `8192` | Context used for the manual budget; `16384` is the explicit opt-in |
+| `--num-ctx` | `16384` | Context used for the manual budget (8192 remains supported) |
 | `--manual-context-tokens` | `int(0.45 * num_ctx)` | Global documentation budget (3686 at 8K, 7372 at 16K) |
+| `--doc-sections` | `all` | `all` or a comma-separated subset of `schema,description,notes,examples` |
 | `--planner-model` | synthesis model | Validated only in `planned`; an unapproved value exits 2 before inference |
 | `--planner-timeout` | `60` | Planner timeout in seconds; a timeout is treated as an invalid plan |
 | `--ablation-dirs` | none | With `--report-only`, render a per-mode ablation from each directory's `run_summary.json` |
 
-Environment equivalents are `GRASS_PIPELINE`, `GRASS_NUM_CTX`, `GRASS_MANUAL_CONTEXT_TOKENS`, and `GRASS_PLANNER_TIMEOUT` (CLI > env > default).
+Environment equivalents are `GRASS_PIPELINE`, `GRASS_NUM_CTX`, `GRASS_MANUAL_CONTEXT_TOKENS`, `GRASS_DOC_SECTIONS`, and `GRASS_PLANNER_TIMEOUT` (CLI > env > default).
 
 ```bash
 # Combined per-mode ablation without inference, GRASS, or network
@@ -447,7 +448,7 @@ options:
   -k, --case CASE       Comma-separated case ids, e.g. tc_01,tc_11
   --dataset DATASET     GRASS project directory (default: auto-detect)
   --max-retries N       Repair budget per case (default: 2; 0 disables healing)
-  --timeout N           Per-attempt wall-clock bound in seconds (default: 120)
+  --timeout N           Per-attempt wall-clock bound in seconds (default: 180)
   --resume              Skip completed cases (default)
   --no-resume           Rerun every case, reusing nothing
   --clean               Wipe output_execution/ and run from scratch
@@ -503,7 +504,8 @@ All settings are environment variables, resolved by `GenerationConfig.from_env()
 | `GRASS_RAG_TOP_K` / `RAG_TOP_K` | `5` | Tool documents supplied to the model |
 | `GRASS_OUTPUT_DIR` | `generated` | Output directory for generated scripts |
 | `GRASS_MAX_RETRIES` | `2` | Gate 2 unified repair budget per case |
-| `GRASS_EXEC_TIMEOUT` | `120` | Gate 2 per-attempt execution timeout (seconds) |
+| `GRASS_EXEC_TIMEOUT` | `180` | Gate 2 per-attempt execution timeout (seconds) |
+| `GRASS_DOC_SECTIONS` | `all` | Manual-card sections (`all` or `schema,description,notes,examples` subset) |
 | `GRASS_DATASET_PROJECT` | auto-detect | GRASS project used for Gate 2 execution |
 | `GRASS_FIXTURES_DIR` | `benchmarks/fixtures` | Auxiliary input directory |
 | `GRASS_OUTPUT_EXEC_DIR` | `benchmarks/output_execution` | Gate 2 per-case artifact directory |
